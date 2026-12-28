@@ -1,11 +1,13 @@
 'use client'
 import {useState,useEffect,useRef,ReactNode} from 'react'
-import {LayoutDashboard,Map,Target,CalendarDays,Brain,FolderKanban,Trophy,LibraryBig,ChartCandlestick,Settings,PanelLeft,Search,Plus,Check,ChevronDown,ChevronRight,ChevronLeft,Clock3,ListChecks,Trash2,X,Download,ExternalLink,GraduationCap,Menu,Pencil,LucideIcon,Copy} from 'lucide-react'
+import Exams from './exams'
+import {assessSetup,score,goal as examGoal,type Attempt} from './scoring'
+import {ClipboardCheck,LayoutDashboard,Map,Target,CalendarDays,Brain,FolderKanban,Trophy,LibraryBig,ChartCandlestick,Settings,PanelLeft,Search,Plus,Check,ChevronDown,ChevronRight,ChevronLeft,Clock3,ListChecks,Trash2,X,Download,ExternalLink,GraduationCap,Menu,Pencil,LucideIcon,Copy} from 'lucide-react'
 import {installPlan,weekStart,weekNumber,weeks,projectFor} from './plan'
 import {areas,phases,seed,dateString,add,fmt,dur,hours,Item,Desk} from './model'
 const nav:[string,LucideIcon,string][]=[
  ['Overview',LayoutDashboard,''],['Roadmap',Map,'Milestone'],['Goals',Target,'Goal'],['Weekly planner',CalendarDays,'Task'],['Revision',Brain,'Revision'],
- ['Projects',FolderKanban,'Project'],['Competitions',Trophy,'Competition'],['Resources',LibraryBig,'Resource'],['Trading lab',ChartCandlestick,'Experiment'],['Settings',Settings,'Settings']]
+ ['Projects',FolderKanban,'Project'],['Competitions',Trophy,'Competition'],['Resources',LibraryBig,'Resource'],['Trading lab',ChartCandlestick,'Experiment'],['Settings',Settings,'Settings'],['Assessments',ClipboardCheck,'Assessment']]
 const kinds=['Task','Goal','Revision','Project','Competition','Resource','Experiment','Milestone']
 const statuses:any={Project:['Planned','In progress','Completed'],Competition:['Upcoming','Entered','Completed'],Experiment:['Planned','Running','Closed']}
 const intervals=[1,3,7,14,30,60,90]
@@ -23,20 +25,23 @@ function Modal({title,close,children}:{title:string,close:()=>void,children:Reac
 export default function Page(){
  const [desk,setDesk]=useState<Desk>(), [today,setToday]=useState(''),[loading,setLoading]=useState('Loading workspace…')
  const [page,setPage]=useState(0),[menu,setMenu]=useState(false),[small,setSmall]=useState(false),[quick,setQuick]=useState(false),[modal,setModal]=useState<Item|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState(''),[week,setWeek]=useState(0),[range,setRange]=useState(0),[answer,setAnswer]=useState(false),[deleting,setDeleting]=useState(false)
+ const [examWeek,setExamWeek]=useState(1)
  const version=useRef(0),busy=useRef(false),[saving,setSaving]=useState(false),[err,setErr]=useState(''),[notice,setNotice]=useState('')
  function show(x:Item|null){setErr('');setModal(x);setQuick(false);setAnswer(false);setDeleting(false);setQuery('')}
  function go(p:number){setPage(p);setFilter('');setMenu(false);setQuick(false);setWeek(0);show(null);window.scrollTo(0,0)}
  function search(){show({id:'',title:'Search',kind:'Search'})}
  useEffect(()=>{
  let active=true
+ const requested=Number(new URLSearchParams(location.search).get('assessment'))
+ if(Number.isInteger(requested)&&requested>=1&&requested<=32){setPage(10);setExamWeek(requested)}
  ;(async()=>{try{
  const r=await fetch('/api/desk',{cache:'no-store'})
  if(r.status===401){setLoading('Sign in');return}
  if(!r.ok)throw Error()
  const state=await r.json() as {version:number,data:Desk|null};if(!active)return
  const d=dateString();version.current=state.version;setToday(d)
- if(state.data?.curriculum===1)setDesk(state.data)
- else await commit(installPlan(state.data||seed('2026-12-29')),'',true)
+ if(state.data?.assessments)setDesk(state.data)
+ else await commit(assessSetup(installPlan(state.data||seed('2026-12-29'))),'',true)
  }catch{setLoading('Could not load your workspace.')}})()
  const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setMenu(false);setQuick(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();if(!document.querySelector('dialog[open]'))search()}}
  const t=setInterval(()=>setToday(dateString()),30000)
@@ -50,13 +55,23 @@ export default function Page(){
  const r=await fetch('/api/desk',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({data,version:version.current})})
  if(!r.ok){if(initial&&r.status===409){window.location.reload();return}
  throw Error(r.status===409?'This workspace changed in another tab. Reload before editing.':r.status===413?'Storage limit reached. Export your data and shorten older notes.':'Could not save. Check your connection and try again.')}
- version.current=(await r.json() as {version:number}).version;setDesk(data);if(!initial){show(null);setNotice(msg)}
+ version.current=(await r.json() as {version:number}).version;setDesk(data);if(!initial){show(null);setNotice(msg)};return true
  }catch(e:any){setErr(e.message);if(initial)setLoading('Could not start your workspace.')}finally{busy.current=false;setSaving(false)}
  }
  if(!desk)return <div className="loading"><img src="/favicon.svg" alt=""/>QuantDesk{loading==='Sign in'?<a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a>:<><p>{loading}</p>{!loading.includes('…')&&<button onClick={()=>location.reload()}>Retry</button>}</>}</div>
  const {rows,settings}=desk
  const all=(kind:string)=>rows.filter(x=>x.kind===kind)
  const tasks=all('Task'),goals=all('Goal'),milestones=all('Milestone'),revs=all('Revision').sort(byDate),due=revs.filter(x=>x.date<=today)
+ const attempts=desk.assessments||[]
+ function openExam(w:number){setExamWeek(w);go(10)}
+ async function saveExam(a:Attempt){
+ const next=rows.map(x=>x.exam===a.week?{...x,done:true}:x)
+ return !!(await commit({...desk!,rows:next,assessments:[...attempts,a]},'Assessment saved'))
+ }
+ function examLink(n:number){
+ const a=attempts.find(x=>x.week===n)
+ return <button className="link examLink" onClick={()=>openExam(n)}><ClipboardCheck size={16}/>{a?'First attempt '+score(a).total+'/100':'Interview assessment · Target '+examGoal(n)[0]+'/100'}</button>
+ }
  const active=goals.filter(x=>!x.paused&&x.current<x.target)
  const phase=phases.findIndex((_,i)=>milestones.some(x=>x.phase===i&&!x.done))
  const at=phase<0?3:phase
@@ -78,7 +93,8 @@ export default function Page(){
  function toggle(x:Item){update({...x,done:!x.done},x.done?'Reopened':x.kind==='Task'?dur(x.minutes)+' logged':'Milestone completed')}
  function check(x:Item){return <button disabled={saving} role="checkbox" aria-checked={!!x.done} aria-label={x.title} onClick={()=>toggle(x)} className={'checkbox '+(x.done?'checked':'')}>{x.done&&<Check size={14} strokeWidth={3}/>}</button>}
  function resource(x:Item){return x.url&&x.source?<a className="source" href={x.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>{x.source}</a>:null}
- function task(x:Item){if(page===3&&x.activity)return <div className={'session '+(x.done?'complete':'')} key={x.id}>{check(x)}<div><button className="topic" onClick={()=>show(x)}>{x.title}</button><div className="sessionMeta"><span className={x.activity==='Milestone'?'green':''}>{x.activity}</span>{resource(x)}</div></div><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></div>
+ function task(x:Item){if(x.exam)return <div key={x.id} className="testTask"><ClipboardCheck/><div><button className="topic" onClick={()=>openExam(x.exam)}>{x.title}</button>{examLink(x.exam)}</div><small>{x.done?<Check size={15}/>:<Clock3 size={14}/>}{dur(x.minutes)}</small></div>
+ if(page===3&&x.activity)return <div className={'session '+(x.done?'complete':'')} key={x.id}>{check(x)}<div><button className="topic" onClick={()=>show(x)}>{x.title}</button><div className="sessionMeta"><span className={x.activity==='Milestone'?'green':''}>{x.activity}</span>{resource(x)}</div></div><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></div>
  return <div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="taskbody" onClick={()=>show(x)}><span>{x.title}</span><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></button></div>}
  function stat(icon:LucideIcon,label:string,value:any,suffix:string,p:number,color:string){
  const Icon=icon;return <button className="card metric" onClick={()=>go(p)}><span className={'tile '+color}><Icon/></span><span><span className="muted">{label}</span><strong>{value}<small>{suffix}</small></strong></span></button>}
@@ -104,7 +120,7 @@ export default function Page(){
  {list.map(x=><div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="described" onClick={()=>show(x)}><strong>{x.title}</strong><p>{x.notes}</p></button><button className="icon border" title="Plan as task" aria-label={'Plan '+x.title} onClick={()=>create('Task',{title:x.title,notes:x.notes,area:x.area})}><CalendarDays/></button></div>)}
  <div className="weekGrid">{weeks.slice(i*8,i*8+8).map(([v],j)=>{const n=i*8+j;const sessions=tasks.filter(t=>weekNumber(t.date)===n);return <button key={n} onClick={()=>jump(n)}><small>Week {n+1} · {fmt(weekStart(n))}</small><strong>{v}</strong><Progress n={sessions.filter(done).length} tot={sessions.length}/><small>{sessions.filter(done).length} / {sessions.length} tasks</small></button>})}</div>
  <button className="link" onClick={()=>create('Milestone',{phase:i})}><Plus/>Add milestone</button></section>})}</>}
- const repeat=tasks.filter(x=>weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
+ const repeat=tasks.filter(x=>!x.exam&&weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
  function duplicateWeek(){
  const copies=repeat.map(x=>({...x,id:crypto.randomUUID(),date:add(x.date,7),done:false}))
  commit({...desk!,rows:rows.concat(copies)},copies.length+' tasks copied')
@@ -116,7 +132,7 @@ export default function Page(){
  <option value="" disabled>Jump to week</option>{weeks.map(([v],i)=><option key={v} value={i}>Week {i+1} · {v}</option>)}</select></div>
  <h2>{lesson?lesson[0]:'32-week study plan'}</h2>
  {lesson?<><p>{projectFor(selected+1)[2]} · {lesson[5].slice(2).split('|')[0]}</p><button className="link" onClick={()=>{const p=all('Project').find(x=>x.title===projectFor(selected+1)[2]);if(p)show(p);else go(5)}}><FolderKanban size={16}/>Project milestones</button></>:<><p>4 Jan – 15 Aug 2027 · 15 hours per week</p><button className="link" onClick={()=>jump(0)}><CalendarDays size={16}/>Open Week 1</button></>}
- </section>
+ {lesson&&examLink(selected+1)}</section>
  <section className="card">{plannerNav()}<Progress n={sum(weekly.filter(done))} tot={settings.hours*60}/><div className="row"><p>{dur(sum(weekly.filter(done)))} logged of {settings.hours}h target</p><small>{dur(sum(weekly))} planned</small></div>{sum(weekly)>settings.hours*60&&<p className="over">Over your weekly target by {dur(sum(weekly)-settings.hours*60)}.</p>}{repeat.length>0&&sum(weekly)<settings.hours*60&&<button className="link repeat" onClick={()=>show({id:'',title:'Copy tasks',kind:'Copy'})}><Copy size={16}/>Copy from previous week</button>}</section>
  {weekDays.map(d=><section key={d} className={'card day '+(today===d?'current':'')}><div className="row"><h2>{fmt(d,{weekday:'long',day:'numeric',month:'short'})}{today===d?' · Today':''}</h2><div className="cluster"><small>{dur(sum(on(d).filter(done)))} / {dur(sum(on(d)))}</small><button className="icon border" aria-label={'Add task for '+d} onClick={()=>create('Task',{date:d})}><Plus/></button></div></div>{on(d).map(task)}</section>)}</>}
  function records(){
@@ -179,24 +195,24 @@ export default function Page(){
  return <><Tag area={x.area}/><h2 className="prompt">{x.title}</h2>{answer?<><p className="answer">{x.notes}</p><h3>When should this return?</h3><div className="choices">{['Again','Good','Easy'].map((v,i)=>{
  const n=i===0?0:intervals[next(i)-1]
  return <button key={v} className="soft" onClick={()=>update({...x,kind:'Revision',date:add(today,n),step:next(i)},n===1?'Due tomorrow':n?'Next review in '+n+' days':'Due again today')}>{v}<small>{n===0?'Today':n===1?'Tomorrow':n+' days'}</small></button>})}</div></>:<button className="primary" onClick={()=>setAnswer(true)}>Show answer</button>}</>}
- const subtitle=['','A 32-week learning path from fundamentals to interview practice.','Track measurable outcomes across nine subjects.','Check off tasks to log their minutes. Edit a task to adjust time.','Recall the answer before revealing it. Your rating schedules the next review.','Build a portfolio of reproducible, tested research.','Benchmark your performance in timed contests and quant challenges.','Keep reading notes and turn key ideas into recall questions.','Record simulated trades, risk limits and outcomes.','Manage your study preferences and export your records.'][page]
- const navigation=(start:number,end:number)=>nav.slice(start,end).map(([label,I],i)=><button key={label} title={label} aria-label={label} className={start+i===page?'selected':''} onClick={()=>go(start+i)}><I/><span>{label}</span>{label==='Revision'&&due.length>0&&<b>{due.length}</b>}</button>)
+ const subtitle=['','A 32-week learning path from fundamentals to interview practice.','Track measurable outcomes across nine subjects.','Check off tasks to log time. Saving an assessment logs its hour once.','Recall the answer before revealing it. Your rating schedules the next review.','Build a portfolio of reproducible, tested research.','Benchmark your performance in timed contests and quant challenges.','Keep reading notes and turn key ideas into recall questions.','Record simulated trades, risk limits and outcomes.','Manage your study preferences and export your records.','Weekly mock interviews and first-attempt scores.'][page]
+ const navigation=(start:number,end:number)=>nav.slice(start,end).map(([label,I],i)=><button key={label} title={label} aria-label={label} className={start+i===page?'selected':''} onClick={()=>start+i===10?openExam(Math.max(1,Math.min(32,selected+1))):go(start+i)}><I/><span>{label}</span>{label==='Revision'&&due.length>0&&<b>{due.length}</b>}</button>)
  const results=rows.filter(x=>[x.title,x.area,x.notes,x.kind,x.source,x.week?'Week '+x.week:'',x.instrument,x.hypothesis].join(' ').toLowerCase().includes(query.toLowerCase())).slice(0,50)
  function download(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(desk,null,2)],{type:'application/json'}));a.download='QuantDesk-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
  const error=err&&<div className="error" role="alert">{err}<button onClick={()=>setErr('')}><X/></button></div>
  return <div className={'app '+(menu?'mobile ':'')+(small?'small':'')}>
  {menu&&<div className="shade" onClick={()=>setMenu(false)}/>}
  <aside><div className="brand"><img src="/favicon.svg" alt=""/><span>QuantDesk</span><button className="icon collapse" aria-label="Toggle sidebar" onClick={()=>setSmall(!small)}><PanelLeft size={18}/></button><button className="icon mobileOnly" onClick={()=>setMenu(false)}><X/></button></div>
- <nav><div className="caption">Workspace</div>{navigation(0,5)}<div className="caption">Practice</div>{navigation(5,9)}</nav>
+ <nav><div className="caption">Workspace</div>{navigation(0,4)}{navigation(10,11)}{navigation(4,5)}<div className="caption">Practice</div>{navigation(5,9)}</nav>
  <div className="lower">{navigation(9,10)}<button className="profile" aria-label={settings.course+' '+settings.university} onClick={()=>go(9)}><div className="tile mint"><GraduationCap/></div><span><strong>{settings.course}</strong><small>{settings.university}</small></span></button></div></aside>
  <main><header><div className="cluster"><button className="icon mobileOnly" aria-label="Open menu" onClick={()=>setMenu(true)}><Menu/></button><div><h1>{name}</h1>{!page?<p><CalendarDays size={16}/>{titleDate}</p>:<p className="sub">{subtitle}</p>}</div></div>
  <div className="cluster tools"><button className="search border" aria-label="Search workspace" onClick={search}><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></button>
  <button className="primary" aria-label="Quick add" aria-expanded={quick} onClick={()=>setQuick(!quick)}><Plus size={19}/>Quick add<ChevronDown size={16}/></button>
  {quick&&<><div className="clickaway" onClick={()=>setQuick(false)}/><div className="dropdown">{kinds.map(k=>{const Icon=nav.find(n=>n[2]===k)![1];return <button key={k} onClick={()=>create(k)}><Icon/>{k}</button>})}</div></>}</div></header>
  {page!==0&&<p className="mobileOnly">{subtitle}</p>}
- {page===0?overview():page===1?<><div className="row toolbar"><h2>Learning path</h2><button className="soft" onClick={()=>create('Milestone')}><Plus/>Add milestone</button></div>{roadmap()}</>:page===3?planner():page===9?<section className="card settings"><h2>Workspace</h2>{editor({kind:'Settings',title:'',id:'',...settings})}<hr/><div className="row"><div><h3>Export workspace</h3><p>Download all records as JSON.</p></div><button onClick={download} className="border"><Download/>Export</button></div></section>:records()}
+ {page===0?overview():page===1?<><div className="row toolbar"><h2>Learning path</h2><button className="soft" onClick={()=>create('Milestone')}><Plus/>Add milestone</button></div>{roadmap()}</>:page===3?planner():page===10?<Exams key={examWeek} initial={examWeek} rows={rows} attempts={attempts} save={saveExam} saving={saving} jump={jump}/>:page===9?<section className="card settings"><h2>Workspace</h2>{editor({kind:'Settings',title:'',id:'',...settings})}<hr/><div className="row"><div><h3>Export workspace</h3><p>Download all records as JSON.</p></div><button onClick={download} className="border"><Download/>Export</button></div></section>:records()}
  </main>
  {modal?<Modal key={modal.kind} close={()=>show(null)} title={modal.kind==='Copy'?'Copy previous week':modal.kind==='Search'?'Search workspace':modal.kind==='Recall'?'Revision':(modal.id?'Edit ':'Add ')+modal.kind.toLowerCase()}>
- {modal.kind==='Copy'?<><p>Copy {repeat.length} tasks to the week of {fmt(weekDays[0])}? They will be unchecked. Matching tasks are skipped. This would bring the weekly total to {dur(sum(weekly)+sum(repeat))} against a {settings.hours}h target.</p><div className="cluster repeat"><button className="border" onClick={()=>show(null)}>Cancel</button><button className="primary" disabled={saving} onClick={duplicateWeek}>Copy tasks</button></div></>:modal.kind==='Search'?<><input aria-label="Search" autoFocus placeholder="Search tasks, goals, notes…" value={query} onChange={e=>setQuery(e.target.value)}/><div className="matches">{results.map(x=><button key={x.id} onClick={()=>show(x)}><small>{x.kind}{x.kind==='Task'?' · '+fmt(x.date):''}</small>{x.title}</button>)}{!results.length&&<p>No matching records.</p>}</div></>:modal.kind==='Recall'?recall(modal):editor(modal)}{error}</Modal>:err?<div className="toast">{error}</div>:notice?<div className="toast"><Check size={18}/>{notice}</div>:null}
+ {modal.kind==='Copy'?<><p>Copy {repeat.length} tasks to the week of {fmt(weekDays[0])}? They will be unchecked. Matching tasks are skipped. This would bring the weekly total to {dur(sum(weekly)+sum(repeat))} against a {settings.hours}h target.</p><div className="cluster repeat"><button className="border" onClick={()=>show(null)}>Cancel</button><button className="primary" disabled={saving} onClick={duplicateWeek}>Copy tasks</button></div></>:modal.kind==='Search'?<><input aria-label="Search" autoFocus placeholder="Search tasks, goals, notes…" value={query} onChange={e=>setQuery(e.target.value)}/><div className="matches">{results.map(x=><button key={x.id} onClick={()=>x.exam?openExam(x.exam):show(x)}><small>{x.kind}{x.kind==='Task'?' · '+fmt(x.date):''}</small>{x.title}</button>)}{!results.length&&<p>No matching records.</p>}</div></>:modal.kind==='Recall'?recall(modal):editor(modal)}{error}</Modal>:err?<div className="toast">{error}</div>:notice?<div className="toast"><Check size={18}/>{notice}</div>:null}
  </div>
 }

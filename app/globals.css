@@ -291,3 +291,54 @@ form .source{background:var(--pale);padding:12px;border-radius:10px;font-size:.9
 .over{color:#953a1b!important;background:#fff3ec;padding:10px;border-radius:8px;font-size:.9rem}
 @media(max-width:850px){.weekGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.session{grid-template-columns:auto 1fr auto;align-items:start;gap:8px 10px}.session>div{grid-column:2/-1}.session>.tag{grid-column:2}.session>.checkbox{margin-top:3px}.session small{align-self:center}.weekInfo .kicker{font-size:.69rem;letter-spacing:.06em}.weekInfo h2{font-size:1.23rem}.weekGrid button{padding:10px}.weekGrid strong{font-size:.85rem}.sessionMeta{gap:5px}.sessionMeta .source{width:100%}.sessionMeta .source:before{display:none}}
+.examStack{display:grid;gap:var(--gap);max-width:1050px;grid-template-columns:minmax(0,1fr)}
+.testTask{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:17px 0;color:#00694b}
+.testTask+.session,.session+.testTask,.testTask+.task,.task+.testTask{border-top:1px solid var(--line)}
+.testTask .topic{font-weight:600}
+.testTask .link{margin-top:5px;font-size:.84rem;justify-content:start;text-align:left;white-space:normal}
+.testTask .link svg{display:none}
+.weekInfo .examLink{margin-top:15px;padding-top:15px;border-top:1px solid #cce3d8;width:100%;justify-content:start;white-space:normal;text-align:left}
+.prep .row .link{margin:0}
+.prep .primary{margin:20px 0 0}
+.rounds{display:grid;grid-template-columns:repeat(4,1fr);border-radius:13px;gap:1px;background:#d0e6dd;overflow:hidden;border:1px solid #d0e6dd;margin:20px 0}
+.rounds div{background:#ffffffc9;padding:16px}
+.rounds strong{display:block;margin-top:7px;font-size:1rem}
+.rounds small{font-size:.87rem}
+.progressPanel .results{padding-bottom:10px}
+.bench summary{font-weight:600;cursor:pointer}
+.bench p{margin-top:15px}
+.bench a{color:#007655;text-decoration:underline;text-underline-offset:2px}
+.bench table{width:100%;border-collapse:collapse;font-size:.92rem;margin:12px 0}
+.bench th,.bench td{text-align:left;border-bottom:1px solid var(--line);padding:12px 5px}
+.schedule .row{margin-bottom:14px}
+.resultRow{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;padding:14px 10px;border-top:1px solid #e5ece9;font-size:.94rem}
+.prep .resultRow{margin-top:14px}
+.resultRow strong{display:block;margin-top:4px;font-weight:530}
+.resultRow:hover,.chosen{background:#e9f8f2;border-radius:9px}
+.neutral{background:#eff3f1;color:#4b5c54}
+.examHead{position:sticky;top:8px;z-index:2;box-shadow:0 4px 18px #1337280d}
+.examHead h2{margin-top:7px}
+.clock{display:flex;gap:6px;align-items:center;font-size:1.27rem;color:var(--green)}
+.under{color:#a33b12!important}
+.answers{display:grid;gap:16px}
+.answers .solution{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:16px;font-size:1rem;line-height:1.45}
+.answers .solution input{max-width:330px;font-variant-numeric:tabular-nums}
+.answers .solution p{font-size:.92rem;margin:0}
+.answers .solution strong{font-weight:560}
+.answers pre,.codebox{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:.91rem;background:#f3f7f5;padding:16px;border-radius:10px;line-height:1.5;margin:0}
+.answers pre{max-height:300px;overflow:auto}
+.mark{display:grid;grid-template-columns:20px 1fr auto;align-items:start;font-size:.96rem;font-weight:450;line-height:1.45;cursor:pointer;gap:12px}
+.mark input{margin:2px 0 0}
+.mark small{color:#007955;font-weight:600}
+.scorebox{background:#083e34;color:white;border-radius:16px;padding:var(--pad)}
+.scorebox h2{font-size:1.6rem}
+.scorebox p,.scorebox small{color:#ddf3ea!important;font-size:.9rem}
+.scorebox .row{margin-bottom:15px}
+.scorebox p{border-top:1px solid #ffffff28;padding-top:15px;margin-top:12px}
+.scoreline{display:grid;grid-template-columns:110px 1fr auto;gap:15px;align-items:center;font-size:.93rem}
+.scoreline .track{background:#ffffff30}
+.scoreline .track i{background:#80edbb}
+.scoreline .under{color:#ffcc9a!important}
+.controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.controls p{font-size:.94rem}
+@media(max-width:730px){.rounds{grid-template-columns:1fr 1fr}.rounds div{padding:13px}.progressPanel .results{grid-template-columns:1fr 1fr}.examStack .row{flex-wrap:wrap}.scoreline{grid-template-columns:89px 1fr auto;gap:6px}.scoreline small{font-size:.79rem}.bench th,.bench td{padding:9px 2px;font-size:.77rem}.examHead p{font-size:.81rem}.examHead .kicker{font-size:.68rem}.examHead h2{font-size:1rem}.clock{font-size:1rem}.answers{grid-template-columns:minmax(0,1fr)}}
