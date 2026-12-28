@@ -1,0 +1,185 @@
+'use client'
+import {useState,useEffect,useRef,ReactNode} from 'react'
+import {LayoutDashboard,Map,Target,CalendarDays,Brain,FolderKanban,Trophy,LibraryBig,ChartCandlestick,Settings,PanelLeft,Search,Plus,Check,ChevronDown,ChevronRight,ChevronLeft,Clock3,ListChecks,Trash2,X,Download,ExternalLink,GraduationCap,Menu,Pencil,LucideIcon,Copy} from 'lucide-react'
+import {areas,phases,seed,dateString,add,fmt,dur,hours,Item,Desk} from './model'
+const nav:[string,LucideIcon,string][]=[
+ ['Overview',LayoutDashboard,''],['Roadmap',Map,'Milestone'],['Goals',Target,'Goal'],['Weekly planner',CalendarDays,'Task'],['Revision',Brain,'Revision'],
+ ['Projects',FolderKanban,'Project'],['Competitions',Trophy,'Competition'],['Resources',LibraryBig,'Resource'],['Trading lab',ChartCandlestick,'Experiment'],['Settings',Settings,'Settings']]
+const kinds=['Task','Goal','Revision','Project','Competition','Resource','Experiment','Milestone']
+const statuses:any={Project:['Planned','In progress','Completed'],Competition:['Upcoming','Entered','Completed'],Experiment:['Planned','Running','Closed']}
+const intervals=[1,3,7,14,30,60,90]
+const sum=(list:Item[],key='minutes')=>list.reduce((n,x)=>n+(+x[key]||0),0)
+const done=(x:Item)=>x.done
+const byDate=(a:Item,b:Item)=>(a.date||'9999').localeCompare(b.date||'9999')
+const percent=(n:number,tot:number)=>tot?Math.min(100,Math.floor(n/tot*100)):0
+function Tag({area}:{area:string}){return <span className={'tag t'+areas.indexOf(area)}>{area}</span>}
+function Progress({n,tot}:{n:number,tot:number}){return <div className="track"><i style={{width:percent(n,tot)+'%'}}/></div>}
+function Modal({title,close,children}:{title:string,close:()=>void,children:ReactNode}){
+ const ref=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{const d=ref.current!;d.showModal();return ()=>d.close()},[])
+ return <dialog ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><section><div className="row"><h2>{title}</h2><button className="icon" aria-label="Close" onClick={close}><X/></button></div>{children}</section></dialog>
+}
+export default function Page(){
+ const [desk,setDesk]=useState<Desk>(), [today,setToday]=useState(''),[loading,setLoading]=useState('Loading workspace…')
+ const [page,setPage]=useState(0),[menu,setMenu]=useState(false),[small,setSmall]=useState(false),[quick,setQuick]=useState(false),[modal,setModal]=useState<Item|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState(''),[week,setWeek]=useState(0),[range,setRange]=useState(0),[answer,setAnswer]=useState(false),[deleting,setDeleting]=useState(false)
+ const version=useRef(0),busy=useRef(false),[saving,setSaving]=useState(false),[err,setErr]=useState(''),[notice,setNotice]=useState('')
+ function show(x:Item|null){setErr('');setModal(x);setQuick(false);setAnswer(false);setDeleting(false);setQuery('')}
+ function go(p:number){setPage(p);setFilter('');setMenu(false);setQuick(false);setWeek(0);show(null);window.scrollTo(0,0)}
+ function search(){show({id:'',title:'Search',kind:'Search'})}
+ useEffect(()=>{
+ let active=true
+ ;(async()=>{try{
+ const r=await fetch('/api/desk',{cache:'no-store'})
+ if(r.status===401){setLoading('Sign in');return}
+ if(!r.ok)throw Error()
+ const state=await r.json() as {version:number,data:Desk|null};if(!active)return
+ const d=dateString();version.current=state.version;setToday(d)
+ if(state.data)setDesk(state.data)
+ else await commit(seed(d),'',true)
+ }catch{setLoading('Could not load your workspace.')}})()
+ const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setMenu(false);setQuick(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();if(!document.querySelector('dialog[open]'))search()}}
+ const t=setInterval(()=>setToday(dateString()),30000)
+ window.addEventListener('keydown',key);return ()=>{active=false;window.removeEventListener('keydown',key);clearInterval(t)}
+ },[])
+ useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),2200);return ()=>clearTimeout(t)}},[notice])
+ async function commit(data:Desk,msg='',initial=false){
+ if(busy.current)return
+ busy.current=true;setSaving(true);setErr('')
+ try{
+ const r=await fetch('/api/desk',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({data,version:version.current})})
+ if(!r.ok){if(initial&&r.status===409){window.location.reload();return}
+ throw Error(r.status===409?'This workspace changed in another tab. Reload before editing.':r.status===413?'Storage limit reached. Export your data and shorten older notes.':'Could not save. Check your connection and try again.')}
+ version.current=(await r.json() as {version:number}).version;setDesk(data);if(!initial){show(null);setNotice(msg)}
+ }catch(e:any){setErr(e.message);if(initial)setLoading('Could not start your workspace.')}finally{busy.current=false;setSaving(false)}
+ }
+ if(!desk)return <div className="loading"><img src="/favicon.svg" alt=""/>QuantDesk{loading==='Sign in'?<a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a>:<><p>{loading}</p>{!loading.includes('…')&&<button onClick={()=>location.reload()}>Retry</button>}</>}</div>
+ const {rows,settings}=desk
+ const all=(kind:string)=>rows.filter(x=>x.kind===kind)
+ const tasks=all('Task'),goals=all('Goal'),milestones=all('Milestone'),revs=all('Revision').sort(byDate),due=revs.filter(x=>x.date<=today)
+ const active=goals.filter(x=>!x.paused&&x.current<x.target)
+ const phase=phases.findIndex((_,i)=>milestones.some(x=>x.phase===i&&!x.done))
+ const at=phase<0?3:phase
+ const [name,,kind]=nav[page]
+ const monday=add(today,-((new Date(today+'T12:00:00').getDay()+6)%7))
+ const days=(start:string)=>Array.from({length:7},(_,i)=>add(start,i))
+ const weekDays=days(add(monday,week*7))
+ const on=(d:string)=>tasks.filter(x=>x.date===d),focus=on(today)
+ const weekly=tasks.filter(x=>weekDays.includes(x.date))
+ const statDays=days([today,monday,add(today,-6),add(monday,7)][range])
+ const plotted=statDays.map(d=>({date:d,total:sum(on(d)),logged:sum(on(d).filter(done))}))
+ const chartMax=Math.max(3,Math.ceil(Math.max(...plotted.map(x=>x.total))/180)*3)
+ const titleDate=fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})
+ function create(k:string,p:any={}){show({id:'',title:'',kind:k,area:filter||(k==='Experiment'?areas[8]:k==='Competition'?areas[4]:areas[0]),date:['Task','Revision','Experiment'].includes(k)?today:'',status:statuses[k]?.[0],...({Task:{minutes:30},Milestone:{phase:at},Goal:{current:0,target:10,unit:'problems'},Revision:{step:0},Experiment:{mode:'Paper trade',rules:settings.rules,adherence:'Pending'}} as any)[k],...p})}
+ function update(x:Item,msg='',remove=false){const list=remove?rows.filter(r=>r.id!==x.id):x.id?rows.map(r=>r.id===x.id?x:r):[...rows,{...x,id:crypto.randomUUID()}];commit({...desk!,rows:list},msg)}
+ function toggle(x:Item){update({...x,done:!x.done},x.done?'Reopened':x.kind==='Task'?dur(x.minutes)+' logged':'Milestone completed')}
+ function check(x:Item){return <button disabled={saving} role="checkbox" aria-checked={!!x.done} aria-label={x.title} onClick={()=>toggle(x)} className={'checkbox '+(x.done?'checked':'')}>{x.done&&<Check size={14} strokeWidth={3}/>}</button>}
+ function task(x:Item){return <div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="taskbody" onClick={()=>show(x)}><span>{x.title}</span><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></button></div>}
+ function stat(icon:LucideIcon,label:string,value:any,suffix:string,p:number,color:string){
+ const Icon=icon;return <button className="card metric" onClick={()=>go(p)}><span className={'tile '+color}><Icon/></span><span><span className="muted">{label}</span><strong>{value}<small>{suffix}</small></strong></span></button>}
+ function plannerNav(){return <div className="row weekNav"><div className="cluster"><button className="icon border" aria-label="Previous week" onClick={()=>setWeek(week-1)}><ChevronLeft/></button><h2>{fmt(weekDays[0])} – {fmt(weekDays[6],{month:'short',day:'numeric',year:'numeric'})}</h2><button className="icon border" aria-label="Next week" onClick={()=>setWeek(week+1)}><ChevronRight/></button></div><button className="soft" onClick={()=>setWeek(0)}>This week</button></div>}
+ function chart(){return <div className="card chart"><div className="row"><h2>Study hours</h2><select aria-label="Study hours range" className="compact" value={range} onChange={e=>setRange(+e.target.value)}>{['Next 7 days','This week','Last 7 days','Next week'].map((v,i)=><option key={v} value={i}>{v}</option>)}</select></div>
+ <div className="legend"><span/>Planned<b/>{'Logged'}</div>
+ <div className="plot">{[0,1,2,3].map(i=><div className="gridline" style={{bottom:i*100/3+'%'}} key={i}><small>{chartMax*i/3}h</small></div>)}
+ {plotted.map(x=><button key={x.date} className="bar" aria-label={fmt(x.date)+' planned '+dur(x.total)+' logged '+dur(x.logged)} onClick={()=>{go(3);setWeek(x.date<monday?-1:x.date>add(monday,6)?1:0)}}><span style={{height:x.total*100/(chartMax*60)+'%'}}><b style={{height:percent(x.logged,x.total)+'%'}}/></span><small className={x.date===today?'now':''}>{fmt(x.date,{weekday:'short'})}</small><em>{fmt(x.date)} · {dur(x.logged)} / {dur(x.total)}</em></button>)}</div></div>}
+ function goal(x:Item){return <div className="goal" key={x.id}><button onClick={()=>show(x)}><div className="row"><Tag area={x.area}/><small>{x.current>=x.target?'Completed':x.paused?'Paused':x.date?'Due '+fmt(x.date):'Active'}</small></div><h3>{x.title}</h3><Progress n={x.current} tot={x.target}/><div className="row"><small>{x.current} / {x.target} {x.unit}</small><b>{percent(x.current,x.target)}%</b></div></button><button className="icon border" disabled={saving||x.current>=x.target||x.paused} aria-label={'Increment '+x.title} onClick={()=>update({...x,current:Math.min(x.current+1,x.target)},'Progress updated')}><Plus size={17}/></button></div>}
+ function review(x:Item){return <div className="review" key={x.id}><button onClick={()=>show(x)}><strong>{x.title}</strong><small>{x.area} · {x.date<today?'Overdue':x.date===today?'Due today':fmt(x.date)} · {x.step?'Level '+x.step:'New'}</small></button><button className="soft" onClick={()=>show({...x,kind:'Recall'})}>Review</button></div>}
+ function overview(){return <>
+ <section className="hero"><div className="eyebrow"><span className="dot"/>{phase<0?'Roadmap complete':'Phase '+(at+1)+' of 4'}<i/> {phases[at][2]}</div>
+ <h1>{phase<0?'Roadmap complete':phases[at][0]}</h1><p>{phase<0?'Keep refining your research and interview skills.':phases[at][1]}</p>
+ <button onClick={()=>go(1)}><Map size={17}/>View roadmap</button></section>
+ <div className="stats">{stat(Clock3,'Study this week',hours(sum(weekly.filter(done))),' / '+settings.hours+'h',3,'mint')}{stat(ListChecks,'Today’s tasks',focus.filter(done).length,' / '+focus.length,3,'blue')}{stat(Target,'Active goals',active.length,'',2,'purple')}{stat(Brain,'Revisions due',due.length,'',4,'orange')}</div>
+ <div className="split"><section className="card focus"><div className="row"><h2>Today’s focus</h2><button className="link" onClick={()=>go(3)}>View planner</button></div>
+ {focus.slice(0,5).map(task)}{!focus.length&&<p>No tasks for today.</p>}<div className="row foot"><button className="link" onClick={()=>create('Task')}><Plus size={17}/>Add task</button>{focus.length>5?<button className="link" onClick={()=>go(3)}>See all {focus.length}</button>:<small>{dur(sum(focus))} planned</small>}</div></section>{chart()}</div>
+ <div className="split"><section className="card"><div className="row"><h2>Active goals</h2><button className="link" onClick={()=>go(2)}>View all</button></div>{active.slice(0,3).map(goal)}{!active.length&&<p>No active goals.</p>}</section>
+ <section className="card"><div className="row"><h2>Revision queue</h2><button className="link" onClick={()=>go(4)}>View all</button></div>{due.slice(0,3).map(review)}{!due.length&&<p>All caught up.</p>}</section></div></>}
+ function roadmap(){return <>
+ <section className="card"><div className="row"><h2>{settings.name} roadmap</h2><strong>{milestones.filter(done).length} / {milestones.length} complete</strong></div><Progress n={milestones.filter(done).length} tot={milestones.length}/><p>Follow the suggested pace or adjust it around exams. Complete the milestones in a phase to advance.</p></section>
+ {phases.map(([title,sub,time],i)=>{const list=milestones.filter(x=>x.phase===i);return <section key={title} className={'card phase '+(phase===i?'current':'')}><div className="row"><span className="kicker">Phase {i+1} · {time}</span><small>{list.filter(done).length} / {list.length} complete</small></div><h2>{title}</h2><p>{sub}</p>
+ {list.map(x=><div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="described" onClick={()=>show(x)}><strong>{x.title}</strong><p>{x.notes}</p></button><button className="icon border" title="Plan as task" aria-label={'Plan '+x.title} onClick={()=>create('Task',{title:x.title,notes:x.notes,area:x.area})}><CalendarDays/></button></div>)}
+ <button className="link" onClick={()=>create('Milestone',{phase:i})}><Plus/>Add milestone</button></section>})}</>}
+ const repeat=tasks.filter(x=>weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
+ function duplicateWeek(){
+ const copies=repeat.map(x=>({...x,id:crypto.randomUUID(),date:add(x.date,7),done:false}))
+ commit({...desk!,rows:rows.concat(copies)},copies.length+' tasks copied')
+ }
+ function planner(){return <>
+ <section className="card">{plannerNav()}<Progress n={sum(weekly.filter(done))} tot={settings.hours*60}/><div className="row"><p>{dur(sum(weekly.filter(done)))} logged of {settings.hours}h target</p><small>{dur(sum(weekly))} planned</small></div>{repeat.length>0&&<button className="link repeat" onClick={()=>show({id:'',title:'Copy tasks',kind:'Copy'})}><Copy size={16}/>Copy from previous week</button>}</section>
+ {weekDays.map(d=><section key={d} className={'card day '+(today===d?'current':'')}><div className="row"><h2>{fmt(d,{weekday:'long',day:'numeric',month:'short'})}{today===d?' · Today':''}</h2><div className="cluster"><small>{dur(sum(on(d).filter(done)))} / {dur(sum(on(d)))}</small><button className="icon border" aria-label={'Add task for '+d} onClick={()=>create('Task',{date:d})}><Plus/></button></div></div>{on(d).map(task)}</section>)}</>}
+ function records(){
+ const list=all(kind).filter(x=>!filter||x.area===filter).sort(byDate)
+ if(page===8)list.reverse()
+ const closed=list.filter(x=>x.status==='Closed')
+ return <>
+ {page===8&&<section className="card"><div className="row"><h2>Experiment results</h2><button className="link" onClick={()=>go(9)}>Edit risk rules</button></div><div className="results">{[['Closed',closed.length],['Win rate',closed.length?percent(closed.filter(x=>x.pnl>0).length,closed.length)+'%':'—'],['Net P&L',closed.length?'₹'+sum(closed,'pnl').toLocaleString('en-IN',{maximumFractionDigits:2}):'—'],['Rule breaches',list.filter(x=>x.adherence==='Breach').length]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div><p>{settings.rules}</p></section>}
+ <div className="row toolbar"><select aria-label="Filter by subject" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All subjects</option>{areas.map(a=><option key={a}>{a}</option>)}</select><button className="soft" onClick={()=>create(kind)}><Plus/>Add {kind.toLowerCase()}</button></div>
+ {page===2?<div className="two">{list.map(x=><section className="card" key={x.id}>{goal(x)}</section>)}</div>:page===4?<> {['Due now','Upcoming'].map((v,i)=>{const group=list.filter(x=>i?x.date>today:x.date<=today);return <section key={v} className="card"><h2>{v} · {group.length}</h2>{group.map(review)}{!group.length&&<p>{i?'No upcoming reviews.':'All caught up.'}</p>}</section>})}</>:<div className="two">{list.map(x=><section className="card record" key={x.id}>
+ <button className="described" onClick={()=>show(x)}><div className="row"><Tag area={x.area}/><small>{x.status||'Notes'} <Pencil size={14}/></small></div><h2>{x.title}</h2>
+ {x.date&&<small><CalendarDays size={15}/>{fmt(x.date,{day:'numeric',month:'short',year:'numeric'})}{x.mode&&' · '+x.mode}</small>}
+ {x.hypothesis&&<p>{x.hypothesis}</p>}{x.kind==='Experiment'&&<><p>Risk limit ₹{x.risk} · {x.adherence}</p>{x.status==='Closed'&&<strong className={x.pnl<0?'red':'green'}>₹{x.pnl} net · {(x.pnl/x.risk).toFixed(2)}R</strong>}</>}
+ {x.rank&&<p>Rank {x.rank}{x.field?' of '+x.field:''}{x.field?' · Top '+Math.max(.01,Math.ceil(x.rank/x.field*10000)/100)+'%':''}</p>}{x.rating&&<p>Rating or score · {x.rating}</p>}<p className="clip">{x.notes}</p></button>
+ <div className="cluster">{x.url&&<a className="link" href={x.url} rel="noopener noreferrer" target="_blank"><ExternalLink size={15}/>Open link</a>}<button className="link" onClick={()=>create(page===7?'Revision':'Task',{title:x.title,area:x.area,notes:x.notes||''})}><Plus size={16}/>{page===7?'Create revision':'Plan task'}</button></div></section>)}</div>}
+ {!list.length&&page!==4&&<section className="card empty"><h2>{filter?'No matches yet':'Add your first '+kind.toLowerCase()}</h2><p>{filter?'Choose another subject or add a new entry.':page===6?'Track a coding contest, quant challenge or hackathon. Save your rank and review missed problems.':page===8?'Record your hypothesis and risk limit before testing. Close the experiment to include its results.':'Use the add button to start tracking.'}</p></section>}</>}
+ function editor(x:Item){
+ const k=x.kind,config=k==='Settings',a=k==='Task',g=k==='Goal',m=k==='Milestone',r=k==='Revision',c=k==='Competition',e=k==='Experiment',b=k==='Resource'
+ const field=(key:string,label:string,type='text',required=true,options:any={})=><label>{label}{type==='textarea'?<textarea rows={4} name={key} defaultValue={x[key]} required={required} {...options}/>:<input type={type} name={key} defaultValue={x[key]} required={required} {...options}/>}</label>
+ const num=(key:string,label:string,min=0,required=true,step:any=1)=>field(key,label,'number',required,{min,step})
+ const select=(key:string,label:string,values:string[])=><label>{label}<select name={key} defaultValue={x[key]} onChange={ev=>setModal({...x,[key]:ev.target.value})}>{values.map(v=><option key={v}>{v}</option>)}</select></label>
+ const submit=(ev:React.FormEvent<HTMLFormElement>)=>{
+ ev.preventDefault()
+ const form=ev.currentTarget,y={...x}
+ for(const [k,v] of new FormData(form).entries()){
+ const input=form.elements.namedItem(k) as HTMLInputElement
+ y[k]=input.type==='number'&&v!==''?Number(v):String(v).trim()
+ if(input.required&&!String(y[k])){input.focus();setErr('Please complete the required fields.');return}
+ }
+ if(y.url&&!/^https?:\/\//i.test(y.url)){setErr('Use a full http or https link.');return}
+ if(config){const {name,course,university,hours,rules}=y;commit({...desk!,settings:{name,course,university,hours,rules}},'Settings saved');return}
+ if(m)y.phase=+y.phase
+ if(a)y.done=!!form.querySelector('input:checked')
+ if(g)y.paused=!!form.querySelector('input:checked')
+ if(c&&y.rank&&y.field&&y.rank>y.field){setErr('Rank cannot exceed the number of participants.');return}
+ if(e){if(y.status==='Closed'&&y.adherence==='Pending'&&y.pnl>=-y.risk){setErr('Record whether the risk rules were followed.');return}
+ if(y.status==='Closed'&&y.pnl< -y.risk)y.adherence='Breach'}
+ update(y,k+' saved')
+ }
+ return <form onSubmit={submit}>
+ {config?<>{field('name','Career goal')}{field('course','Degree')}{field('university','University')}{num('hours','Weekly study target (hours)',0.5,true,0.5)}{field('rules','Default risk rules for new experiments','textarea')}</>:<>
+ {field('title',r?'Recall question':e?'Strategy or experiment':c?'Competition name':'Title')}
+ <div className="fields">{select('area','Subject',areas)}
+ {m?<label>Phase<select name="phase" defaultValue={x.phase}>{phases.map(([v],i)=><option value={i} key={v}>{v}</option>)}</select></label>:!b&&field('date',r?'Next review':a||c||e?'Date':'Target date (optional)','date',a||r||e||c)}</div>
+ {a&&<div className="fields">{num('minutes','Study minutes',1)}<label className="tick"><input type="checkbox" defaultChecked={x.done}/>Completed</label></div>}
+ {g&&<><div className="fields">{num('current','Progress so far')}{num('target','Target',1)}</div>{field('unit','Unit')}<label className="tick"><input type="checkbox" defaultChecked={x.paused}/>Pause this goal</label></>}
+ {statuses[k]&&select('status','Status',statuses[k])}
+ {(b||c||k==='Project')&&field('url',b?'Resource URL (optional)':c?'Contest URL (optional)':'Repository or demo URL (optional)','url',false,{placeholder:'https://…'})}
+ {c&&<><div className="fields">{num('rank','Rank (optional)',1,false)}{num('field','Participants (optional)',1,false)}</div>{field('rating','Rating or score (optional)','text',false)}</>}
+ {e&&<>{select('mode','Experiment type',['Paper trade','Backtest','Trading experiment'])}{field('instrument','Instrument or universe')}{field('hypothesis','Hypothesis and entry / exit criteria','textarea')}{field('rules','Risk rules and stop conditions','textarea')}<div className="fields">{num('risk','Loss limit (₹)',0.01,true,'any')}{select('adherence','Rules',['Pending','Followed','Breach'])}</div>{x.status==='Closed'&&<>{num('pnl','Net P&L after costs (₹)',-1e12,true,'any')}<small>Losses beyond the limit are marked as breaches. 1R equals your loss limit.</small></>}</>}
+ {field('notes',r?'Answer and reasoning':m?'Completion criteria':c?'Review and problems to revisit':e?'Results, drawdown and lessons':b?'Resource notes':'Notes (optional)','textarea',r||m||(e&&x.status==='Closed'))}
+ </>}
+ {deleting?<div className="row"><strong>Delete permanently?</strong><button type="button" onClick={()=>setDeleting(false)}>Keep</button><button type="button" className="danger" onClick={()=>update(x,k+' deleted',true)}>Delete</button></div>:<div className="row actions">{x.id?<button type="button" className="red" onClick={()=>setDeleting(true)}><Trash2 size={17}/>Delete</button>:<span/>}<div className="cluster">{!config&&<button type="button" className="border" onClick={()=>show(null)}>Cancel</button>}<button disabled={saving} className="primary">{saving?'Saving…':config?'Save settings':'Save '+k.toLowerCase()}</button></div></div>}
+ </form>}
+ function recall(x:Item){
+ const next=(v:number)=>v===0?0:Math.min(intervals.length,x.step+v)
+ return <><Tag area={x.area}/><h2 className="prompt">{x.title}</h2>{answer?<><p className="answer">{x.notes}</p><h3>When should this return?</h3><div className="choices">{['Again','Good','Easy'].map((v,i)=>{
+ const n=i===0?0:intervals[next(i)-1]
+ return <button key={v} className="soft" onClick={()=>update({...x,kind:'Revision',date:add(today,n),step:next(i)},n===1?'Due tomorrow':n?'Next review in '+n+' days':'Due again today')}>{v}<small>{n===0?'Today':n===1?'Tomorrow':n+' days'}</small></button>})}</div></>:<button className="primary" onClick={()=>setAnswer(true)}>Show answer</button>}</>}
+ const subtitle=['','A 32-week learning path from fundamentals to interview practice.','Track measurable outcomes across nine subjects.','Check off tasks to log their minutes. Edit a task to adjust time.','Recall the answer before revealing it. Your rating schedules the next review.','Build a portfolio of reproducible, tested research.','Benchmark your performance in timed contests and quant challenges.','Keep reading notes and turn key ideas into recall questions.','Record simulated trades, risk limits and outcomes.','Manage your study preferences and export your records.'][page]
+ const navigation=(start:number,end:number)=>nav.slice(start,end).map(([label,I],i)=><button key={label} title={label} aria-label={label} className={start+i===page?'selected':''} onClick={()=>go(start+i)}><I/><span>{label}</span>{label==='Revision'&&due.length>0&&<b>{due.length}</b>}</button>)
+ const results=rows.filter(x=>[x.title,x.area,x.notes,x.kind,x.instrument,x.hypothesis].join(' ').toLowerCase().includes(query.toLowerCase())).slice(0,50)
+ function download(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(desk,null,2)],{type:'application/json'}));a.download='QuantDesk-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+ const error=err&&<div className="error" role="alert">{err}<button onClick={()=>setErr('')}><X/></button></div>
+ return <div className={'app '+(menu?'mobile ':'')+(small?'small':'')}>
+ {menu&&<div className="shade" onClick={()=>setMenu(false)}/>}
+ <aside><div className="brand"><img src="/favicon.svg" alt=""/><span>QuantDesk</span><button className="icon collapse" aria-label="Toggle sidebar" onClick={()=>setSmall(!small)}><PanelLeft size={18}/></button><button className="icon mobileOnly" onClick={()=>setMenu(false)}><X/></button></div>
+ <nav><div className="caption">Workspace</div>{navigation(0,5)}<div className="caption">Practice</div>{navigation(5,9)}</nav>
+ <div className="lower">{navigation(9,10)}<button className="profile" aria-label={settings.course+' '+settings.university} onClick={()=>go(9)}><div className="tile mint"><GraduationCap/></div><span><strong>{settings.course}</strong><small>{settings.university}</small></span></button></div></aside>
+ <main><header><div className="cluster"><button className="icon mobileOnly" aria-label="Open menu" onClick={()=>setMenu(true)}><Menu/></button><div><h1>{name}</h1>{!page?<p><CalendarDays size={16}/>{titleDate}</p>:<p className="sub">{subtitle}</p>}</div></div>
+ <div className="cluster tools"><button className="search border" aria-label="Search workspace" onClick={search}><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></button>
+ <button className="primary" aria-label="Quick add" aria-expanded={quick} onClick={()=>setQuick(!quick)}><Plus size={19}/>Quick add<ChevronDown size={16}/></button>
+ {quick&&<><div className="clickaway" onClick={()=>setQuick(false)}/><div className="dropdown">{kinds.map(k=>{const Icon=nav.find(n=>n[2]===k)![1];return <button key={k} onClick={()=>create(k)}><Icon/>{k}</button>})}</div></>}</div></header>
+ {page!==0&&<p className="mobileOnly">{subtitle}</p>}
+ {page===0?overview():page===1?<><div className="row toolbar"><h2>Learning path</h2><button className="soft" onClick={()=>create('Milestone')}><Plus/>Add milestone</button></div>{roadmap()}</>:page===3?planner():page===9?<section className="card settings"><h2>Workspace</h2>{editor({kind:'Settings',title:'',id:'',...settings})}<hr/><div className="row"><div><h3>Export workspace</h3><p>Download all records as JSON.</p></div><button onClick={download} className="border"><Download/>Export</button></div></section>:records()}
+ </main>
+ {modal?<Modal key={modal.kind} close={()=>show(null)} title={modal.kind==='Copy'?'Copy previous week':modal.kind==='Search'?'Search workspace':modal.kind==='Recall'?'Revision':(modal.id?'Edit ':'Add ')+modal.kind.toLowerCase()}>
+ {modal.kind==='Copy'?<><p>Copy {repeat.length} tasks to the week of {fmt(weekDays[0])}? They will be unchecked. Matching tasks are skipped.</p><div className="cluster repeat"><button className="border" onClick={()=>show(null)}>Cancel</button><button className="primary" disabled={saving} onClick={duplicateWeek}>Copy tasks</button></div></>:modal.kind==='Search'?<><input aria-label="Search" autoFocus placeholder="Search tasks, goals, notes…" value={query} onChange={e=>setQuery(e.target.value)}/><div className="matches">{results.map(x=><button key={x.id} onClick={()=>show(x)}><small>{x.kind}</small>{x.title}</button>)}{!results.length&&<p>No matching records.</p>}</div></>:modal.kind==='Recall'?recall(modal):editor(modal)}{error}</Modal>:err?<div className="toast">{error}</div>:notice?<div className="toast"><Check size={18}/>{notice}</div>:null}
+ </div>
+}
