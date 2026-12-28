@@ -266,3 +266,28 @@ dialog section{padding:18px}
 .day h2{font-size:.9rem}.day small{font-size:.76rem}
 }
 .repeat{margin-top:16px}.hero:before{mask-image:linear-gradient(90deg,transparent,#000 37%)}@media(max-width:960px){.hero:before{mask-image:linear-gradient(90deg,transparent,#000 55%)}}@media(max-width:580px){.hero:before{mask-image:linear-gradient(105deg,transparent 19%,#0009 64%,#000)}}
+.weekInfo{background:linear-gradient(113deg,#e7f7ef,#fafffd);border-color:#c4e5d7}
+.weekInfo h2{margin-top:10px;font-size:1.45rem}
+.weekInfo .compact{max-width:53%;background-color:#ffffffc9}
+.weekInfo .link{margin-top:16px}
+.weekInfo>p{color:#465f55}
+.weekGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 20px}
+.weekGrid button{display:flex;flex-direction:column;border:1px solid var(--line);padding:14px;border-radius:10px}
+.weekGrid button:hover{background:#f3faf6;border-color:#76c6a7}
+.weekGrid strong{font-size:.93rem;line-height:1.4;letter-spacing:-.01em;margin:7px 0 10px}
+.weekGrid .track{margin-top:auto;width:100%;height:5px}
+.session{display:grid;grid-template-columns:auto 1fr auto 64px;align-items:center;gap:14px;padding:16px 0}
+.session+.session,.task+.session,.session+.task{border-top:1px solid #e9efec}
+.session:last-child{padding-bottom:2px}
+.session small{justify-self:end;white-space:nowrap}
+.topic{font-size:1rem;line-height:1.45;font-weight:510;letter-spacing:-.013em}
+.topic:hover,.source:hover{text-decoration:underline;text-underline-offset:3px}
+.complete .topic{text-decoration:line-through;color:#6c7d75}
+.sessionMeta,.source{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.84rem;color:var(--muted)}
+.sessionMeta{margin-top:5px}
+.source{color:var(--green);gap:5px;flex-wrap:nowrap;font-weight:500}
+.sessionMeta .source:before{content:'';height:12px;border-left:1px solid #c8d3ce;margin-right:5px}
+form .source{background:var(--pale);padding:12px;border-radius:10px;font-size:.93rem}
+.over{color:#953a1b!important;background:#fff3ec;padding:10px;border-radius:8px;font-size:.9rem}
+@media(max-width:850px){.weekGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.session{grid-template-columns:auto 1fr auto;align-items:start;gap:8px 10px}.session>div{grid-column:2/-1}.session>.tag{grid-column:2}.session>.checkbox{margin-top:3px}.session small{align-self:center}.weekInfo .kicker{font-size:.69rem;letter-spacing:.06em}.weekInfo h2{font-size:1.23rem}.weekGrid button{padding:10px}.weekGrid strong{font-size:.85rem}.sessionMeta{gap:5px}.sessionMeta .source{width:100%}.sessionMeta .source:before{display:none}}

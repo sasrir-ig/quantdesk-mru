@@ -1,6 +1,7 @@
 'use client'
 import {useState,useEffect,useRef,ReactNode} from 'react'
 import {LayoutDashboard,Map,Target,CalendarDays,Brain,FolderKanban,Trophy,LibraryBig,ChartCandlestick,Settings,PanelLeft,Search,Plus,Check,ChevronDown,ChevronRight,ChevronLeft,Clock3,ListChecks,Trash2,X,Download,ExternalLink,GraduationCap,Menu,Pencil,LucideIcon,Copy} from 'lucide-react'
+import {installPlan,weekStart,weekNumber,weeks,projectFor} from './plan'
 import {areas,phases,seed,dateString,add,fmt,dur,hours,Item,Desk} from './model'
 const nav:[string,LucideIcon,string][]=[
  ['Overview',LayoutDashboard,''],['Roadmap',Map,'Milestone'],['Goals',Target,'Goal'],['Weekly planner',CalendarDays,'Task'],['Revision',Brain,'Revision'],
@@ -34,8 +35,8 @@ export default function Page(){
  if(!r.ok)throw Error()
  const state=await r.json() as {version:number,data:Desk|null};if(!active)return
  const d=dateString();version.current=state.version;setToday(d)
- if(state.data)setDesk(state.data)
- else await commit(seed(d),'',true)
+ if(state.data?.curriculum===1)setDesk(state.data)
+ else await commit(installPlan(state.data||seed('2026-12-29')),'',true)
  }catch{setLoading('Could not load your workspace.')}})()
  const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setMenu(false);setQuick(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();if(!document.querySelector('dialog[open]'))search()}}
  const t=setInterval(()=>setToday(dateString()),30000)
@@ -64,6 +65,9 @@ export default function Page(){
  const days=(start:string)=>Array.from({length:7},(_,i)=>add(start,i))
  const weekDays=days(add(monday,week*7))
  const on=(d:string)=>tasks.filter(x=>x.date===d),focus=on(today)
+ const selected=weekNumber(weekDays[0])
+ const lesson=weeks[selected]
+ const jump=(index:number)=>{go(3);setWeek(index-weekNumber(monday))}
  const weekly=tasks.filter(x=>weekDays.includes(x.date))
  const statDays=days([today,monday,add(today,-6),add(monday,7)][range])
  const plotted=statDays.map(d=>({date:d,total:sum(on(d)),logged:sum(on(d).filter(done))}))
@@ -73,7 +77,9 @@ export default function Page(){
  function update(x:Item,msg='',remove=false){const list=remove?rows.filter(r=>r.id!==x.id):x.id?rows.map(r=>r.id===x.id?x:r):[...rows,{...x,id:crypto.randomUUID()}];commit({...desk!,rows:list},msg)}
  function toggle(x:Item){update({...x,done:!x.done},x.done?'Reopened':x.kind==='Task'?dur(x.minutes)+' logged':'Milestone completed')}
  function check(x:Item){return <button disabled={saving} role="checkbox" aria-checked={!!x.done} aria-label={x.title} onClick={()=>toggle(x)} className={'checkbox '+(x.done?'checked':'')}>{x.done&&<Check size={14} strokeWidth={3}/>}</button>}
- function task(x:Item){return <div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="taskbody" onClick={()=>show(x)}><span>{x.title}</span><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></button></div>}
+ function resource(x:Item){return x.url&&x.source?<a className="source" href={x.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>{x.source}</a>:null}
+ function task(x:Item){if(page===3&&x.activity)return <div className={'session '+(x.done?'complete':'')} key={x.id}>{check(x)}<div><button className="topic" onClick={()=>show(x)}>{x.title}</button><div className="sessionMeta"><span className={x.activity==='Milestone'?'green':''}>{x.activity}</span>{resource(x)}</div></div><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></div>
+ return <div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="taskbody" onClick={()=>show(x)}><span>{x.title}</span><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></button></div>}
  function stat(icon:LucideIcon,label:string,value:any,suffix:string,p:number,color:string){
  const Icon=icon;return <button className="card metric" onClick={()=>go(p)}><span className={'tile '+color}><Icon/></span><span><span className="muted">{label}</span><strong>{value}<small>{suffix}</small></strong></span></button>}
  function plannerNav(){return <div className="row weekNav"><div className="cluster"><button className="icon border" aria-label="Previous week" onClick={()=>setWeek(week-1)}><ChevronLeft/></button><h2>{fmt(weekDays[0])} – {fmt(weekDays[6],{month:'short',day:'numeric',year:'numeric'})}</h2><button className="icon border" aria-label="Next week" onClick={()=>setWeek(week+1)}><ChevronRight/></button></div><button className="soft" onClick={()=>setWeek(0)}>This week</button></div>}
@@ -96,6 +102,7 @@ export default function Page(){
  <section className="card"><div className="row"><h2>{settings.name} roadmap</h2><strong>{milestones.filter(done).length} / {milestones.length} complete</strong></div><Progress n={milestones.filter(done).length} tot={milestones.length}/><p>Follow the suggested pace or adjust it around exams. Complete the milestones in a phase to advance.</p></section>
  {phases.map(([title,sub,time],i)=>{const list=milestones.filter(x=>x.phase===i);return <section key={title} className={'card phase '+(phase===i?'current':'')}><div className="row"><span className="kicker">Phase {i+1} · {time}</span><small>{list.filter(done).length} / {list.length} complete</small></div><h2>{title}</h2><p>{sub}</p>
  {list.map(x=><div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="described" onClick={()=>show(x)}><strong>{x.title}</strong><p>{x.notes}</p></button><button className="icon border" title="Plan as task" aria-label={'Plan '+x.title} onClick={()=>create('Task',{title:x.title,notes:x.notes,area:x.area})}><CalendarDays/></button></div>)}
+ <div className="weekGrid">{weeks.slice(i*8,i*8+8).map(([v],j)=>{const n=i*8+j;const sessions=tasks.filter(t=>weekNumber(t.date)===n);return <button key={n} onClick={()=>jump(n)}><small>Week {n+1} · {fmt(weekStart(n))}</small><strong>{v}</strong><Progress n={sessions.filter(done).length} tot={sessions.length}/><small>{sessions.filter(done).length} / {sessions.length} tasks</small></button>})}</div>
  <button className="link" onClick={()=>create('Milestone',{phase:i})}><Plus/>Add milestone</button></section>})}</>}
  const repeat=tasks.filter(x=>weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
  function duplicateWeek(){
@@ -103,7 +110,14 @@ export default function Page(){
  commit({...desk!,rows:rows.concat(copies)},copies.length+' tasks copied')
  }
  function planner(){return <>
- <section className="card">{plannerNav()}<Progress n={sum(weekly.filter(done))} tot={settings.hours*60}/><div className="row"><p>{dur(sum(weekly.filter(done)))} logged of {settings.hours}h target</p><small>{dur(sum(weekly))} planned</small></div>{repeat.length>0&&<button className="link repeat" onClick={()=>show({id:'',title:'Copy tasks',kind:'Copy'})}><Copy size={16}/>Copy from previous week</button>}</section>
+ <section className="card weekInfo">
+ <div className="row"><span className="kicker">{lesson?'Phase '+(Math.floor(selected/8)+1)+' · Week '+(selected+1)+' of 32':selected===-1?'Preparation week':'Learning roadmap'}</span>
+ <select className="compact" aria-label="Jump to roadmap week" value={lesson?selected:''} onChange={ev=>{if(ev.target.value!=='')jump(+ev.target.value)}}>
+ <option value="" disabled>Jump to week</option>{weeks.map(([v],i)=><option key={v} value={i}>Week {i+1} · {v}</option>)}</select></div>
+ <h2>{lesson?lesson[0]:'32-week study plan'}</h2>
+ {lesson?<><p>{projectFor(selected+1)[2]} · {lesson[5].slice(2).split('|')[0]}</p><button className="link" onClick={()=>{const p=all('Project').find(x=>x.title===projectFor(selected+1)[2]);if(p)show(p);else go(5)}}><FolderKanban size={16}/>Project milestones</button></>:<><p>4 Jan – 15 Aug 2027 · 15 hours per week</p><button className="link" onClick={()=>jump(0)}><CalendarDays size={16}/>Open Week 1</button></>}
+ </section>
+ <section className="card">{plannerNav()}<Progress n={sum(weekly.filter(done))} tot={settings.hours*60}/><div className="row"><p>{dur(sum(weekly.filter(done)))} logged of {settings.hours}h target</p><small>{dur(sum(weekly))} planned</small></div>{sum(weekly)>settings.hours*60&&<p className="over">Over your weekly target by {dur(sum(weekly)-settings.hours*60)}.</p>}{repeat.length>0&&sum(weekly)<settings.hours*60&&<button className="link repeat" onClick={()=>show({id:'',title:'Copy tasks',kind:'Copy'})}><Copy size={16}/>Copy from previous week</button>}</section>
  {weekDays.map(d=><section key={d} className={'card day '+(today===d?'current':'')}><div className="row"><h2>{fmt(d,{weekday:'long',day:'numeric',month:'short'})}{today===d?' · Today':''}</h2><div className="cluster"><small>{dur(sum(on(d).filter(done)))} / {dur(sum(on(d)))}</small><button className="icon border" aria-label={'Add task for '+d} onClick={()=>create('Task',{date:d})}><Plus/></button></div></div>{on(d).map(task)}</section>)}</>}
  function records(){
  const list=all(kind).filter(x=>!filter||x.area===filter).sort(byDate)
@@ -121,7 +135,7 @@ export default function Page(){
  {!list.length&&page!==4&&<section className="card empty"><h2>{filter?'No matches yet':'Add your first '+kind.toLowerCase()}</h2><p>{filter?'Choose another subject or add a new entry.':page===6?'Track a coding contest, quant challenge or hackathon. Save your rank and review missed problems.':page===8?'Record your hypothesis and risk limit before testing. Close the experiment to include its results.':'Use the add button to start tracking.'}</p></section>}</>}
  function editor(x:Item){
  const k=x.kind,config=k==='Settings',a=k==='Task',g=k==='Goal',m=k==='Milestone',r=k==='Revision',c=k==='Competition',e=k==='Experiment',b=k==='Resource'
- const field=(key:string,label:string,type='text',required=true,options:any={})=><label>{label}{type==='textarea'?<textarea rows={4} name={key} defaultValue={x[key]} required={required} {...options}/>:<input type={type} name={key} defaultValue={x[key]} required={required} {...options}/>}</label>
+ const field=(key:string,label:string,type='text',required=true,options:any={})=><label>{label}{type==='textarea'?<textarea rows={4} name={key} defaultValue={x[key]} required={required} {...options}/>:<input type={type} name={key} defaultValue={x[key]} onChange={a&&['minutes','date'].includes(key)?ev=>setModal({...x,[key]:ev.target.value}):undefined} required={required} {...options}/>}</label>
  const num=(key:string,label:string,min=0,required=true,step:any=1)=>field(key,label,'number',required,{min,step})
  const select=(key:string,label:string,values:string[])=><label>{label}<select name={key} defaultValue={x[key]} onChange={ev=>setModal({...x,[key]:ev.target.value})}>{values.map(v=><option key={v}>{v}</option>)}</select></label>
  const submit=(ev:React.FormEvent<HTMLFormElement>)=>{
@@ -142,7 +156,10 @@ export default function Page(){
  if(y.status==='Closed'&&y.pnl< -y.risk)y.adherence='Breach'}
  update(y,k+' saved')
  }
+ const planned=a&&x.date?sum(tasks.filter(t=>t.id!==x.id&&weekNumber(t.date)===weekNumber(x.date)))+Number(x.minutes):0
  return <form onSubmit={submit}>
+ {a&&resource(x)}
+ {a&&planned>settings.hours*60&&<p className="over" role="status">This would put the week {dur(planned-settings.hours*60)} over your {settings.hours}h target.</p>}
  {config?<>{field('name','Career goal')}{field('course','Degree')}{field('university','University')}{num('hours','Weekly study target (hours)',0.5,true,0.5)}{field('rules','Default risk rules for new experiments','textarea')}</>:<>
  {field('title',r?'Recall question':e?'Strategy or experiment':c?'Competition name':'Title')}
  <div className="fields">{select('area','Subject',areas)}
@@ -164,7 +181,7 @@ export default function Page(){
  return <button key={v} className="soft" onClick={()=>update({...x,kind:'Revision',date:add(today,n),step:next(i)},n===1?'Due tomorrow':n?'Next review in '+n+' days':'Due again today')}>{v}<small>{n===0?'Today':n===1?'Tomorrow':n+' days'}</small></button>})}</div></>:<button className="primary" onClick={()=>setAnswer(true)}>Show answer</button>}</>}
  const subtitle=['','A 32-week learning path from fundamentals to interview practice.','Track measurable outcomes across nine subjects.','Check off tasks to log their minutes. Edit a task to adjust time.','Recall the answer before revealing it. Your rating schedules the next review.','Build a portfolio of reproducible, tested research.','Benchmark your performance in timed contests and quant challenges.','Keep reading notes and turn key ideas into recall questions.','Record simulated trades, risk limits and outcomes.','Manage your study preferences and export your records.'][page]
  const navigation=(start:number,end:number)=>nav.slice(start,end).map(([label,I],i)=><button key={label} title={label} aria-label={label} className={start+i===page?'selected':''} onClick={()=>go(start+i)}><I/><span>{label}</span>{label==='Revision'&&due.length>0&&<b>{due.length}</b>}</button>)
- const results=rows.filter(x=>[x.title,x.area,x.notes,x.kind,x.instrument,x.hypothesis].join(' ').toLowerCase().includes(query.toLowerCase())).slice(0,50)
+ const results=rows.filter(x=>[x.title,x.area,x.notes,x.kind,x.source,x.week?'Week '+x.week:'',x.instrument,x.hypothesis].join(' ').toLowerCase().includes(query.toLowerCase())).slice(0,50)
  function download(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(desk,null,2)],{type:'application/json'}));a.download='QuantDesk-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
  const error=err&&<div className="error" role="alert">{err}<button onClick={()=>setErr('')}><X/></button></div>
  return <div className={'app '+(menu?'mobile ':'')+(small?'small':'')}>
@@ -180,6 +197,6 @@ export default function Page(){
  {page===0?overview():page===1?<><div className="row toolbar"><h2>Learning path</h2><button className="soft" onClick={()=>create('Milestone')}><Plus/>Add milestone</button></div>{roadmap()}</>:page===3?planner():page===9?<section className="card settings"><h2>Workspace</h2>{editor({kind:'Settings',title:'',id:'',...settings})}<hr/><div className="row"><div><h3>Export workspace</h3><p>Download all records as JSON.</p></div><button onClick={download} className="border"><Download/>Export</button></div></section>:records()}
  </main>
  {modal?<Modal key={modal.kind} close={()=>show(null)} title={modal.kind==='Copy'?'Copy previous week':modal.kind==='Search'?'Search workspace':modal.kind==='Recall'?'Revision':(modal.id?'Edit ':'Add ')+modal.kind.toLowerCase()}>
- {modal.kind==='Copy'?<><p>Copy {repeat.length} tasks to the week of {fmt(weekDays[0])}? They will be unchecked. Matching tasks are skipped.</p><div className="cluster repeat"><button className="border" onClick={()=>show(null)}>Cancel</button><button className="primary" disabled={saving} onClick={duplicateWeek}>Copy tasks</button></div></>:modal.kind==='Search'?<><input aria-label="Search" autoFocus placeholder="Search tasks, goals, notes…" value={query} onChange={e=>setQuery(e.target.value)}/><div className="matches">{results.map(x=><button key={x.id} onClick={()=>show(x)}><small>{x.kind}</small>{x.title}</button>)}{!results.length&&<p>No matching records.</p>}</div></>:modal.kind==='Recall'?recall(modal):editor(modal)}{error}</Modal>:err?<div className="toast">{error}</div>:notice?<div className="toast"><Check size={18}/>{notice}</div>:null}
+ {modal.kind==='Copy'?<><p>Copy {repeat.length} tasks to the week of {fmt(weekDays[0])}? They will be unchecked. Matching tasks are skipped. This would bring the weekly total to {dur(sum(weekly)+sum(repeat))} against a {settings.hours}h target.</p><div className="cluster repeat"><button className="border" onClick={()=>show(null)}>Cancel</button><button className="primary" disabled={saving} onClick={duplicateWeek}>Copy tasks</button></div></>:modal.kind==='Search'?<><input aria-label="Search" autoFocus placeholder="Search tasks, goals, notes…" value={query} onChange={e=>setQuery(e.target.value)}/><div className="matches">{results.map(x=><button key={x.id} onClick={()=>show(x)}><small>{x.kind}{x.kind==='Task'?' · '+fmt(x.date):''}</small>{x.title}</button>)}{!results.length&&<p>No matching records.</p>}</div></>:modal.kind==='Recall'?recall(modal):editor(modal)}{error}</Modal>:err?<div className="toast">{error}</div>:notice?<div className="toast"><Check size={18}/>{notice}</div>:null}
  </div>
 }
