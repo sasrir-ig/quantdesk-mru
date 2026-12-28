@@ -1,7 +1,7 @@
 import {quant} from './questions'
 import type {Desk} from './model'
-export type Draft={week:number,stage:number,start:number,seconds:number[],answers:string[],code:string,reason:string,marks:boolean[],note:string}
-export type Attempt=Draft&{id:string,date:string}
+export type Draft={beganAt?:number,week:number,stage:number,start:number,seconds:number[],answers:string[],code:string,reason:string,marks:boolean[],note:string}
+export type Attempt=Draft&{id:string,date:string,submittedAt?:number}
 export const params=[[65,20,20,10],[75,30,20,10],[80,30,30,10],[85,30,30,15]]
 export const limits=[720,1800,480]
 export const goal=(w:number)=>params[Math.floor((w-1)/8)]

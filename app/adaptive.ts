@@ -4,7 +4,7 @@ import {add,areas,seed,type Desk,type Item} from './model'
 import {quant,challenges} from './questions'
 
 // The first item is a speed calculation. Tag each of the other three independently.
-const topics=`Coin counting|Dot products|Linear systems
+export const topics=`Coin counting|Dot products|Linear systems
 Dice sums|Orthogonal projections|Least squares
 Expected payoff|Derivatives|Gradient descent
 Sampling without replacement|Permutations|Counting recurrences
@@ -36,7 +36,7 @@ Conditional maxima|Mean testing|Confidence intervals
 Coupon collector|Pattern waiting times|Optimal stopping
 Alternating games|Conditional fair value|Variance of a spread
 Biased coin runs|Optimal rerolls|Adverse selection`.split('\n').map(s=>s.split('|'))
-const themes=['Simulation checks','Projection geometry','Optimiser stability','Dice distributions','Diagnostic precision','Linearity of expectation','Robust statistics','Simulation error','Data leakage','Dependent samples','Multiple comparisons','Model diagnostics','Trading costs','Forecast baselines','Fold isolation','Reproducible research','Path risk','Covariance sensitivity','Margin risk','Valuation vs payoff','Risk-neutral measures','Queue position','Spread and impact','Volume conservation','Falsifiable hypotheses','Fill timing','Selection bias','Parameter search','Holdout discipline','First-step analysis','Timestamp alignment','Informed order flow']
+export const themes=['Simulation checks','Projection geometry','Optimiser stability','Dice distributions','Diagnostic precision','Linearity of expectation','Robust statistics','Simulation error','Data leakage','Dependent samples','Multiple comparisons','Model diagnostics','Trading costs','Forecast baselines','Fold isolation','Reproducible research','Path risk','Covariance sensitivity','Margin risk','Valuation vs payoff','Risk-neutral measures','Queue position','Spread and impact','Volume conservation','Falsifiable hypotheses','Fill timing','Selection bias','Parameter search','Holdout discipline','First-step analysis','Timestamp alignment','Informed order flow']
 const probabilityVariants=`In four fair flips, what is the probability of exactly two heads?|6/16. Choose two of the four positions.
 With two independent fair dice, what is the probability of a total of 9?|4/36. The first die must be 3, 4, 5 or 6.
 Win 8 with probability 0.25 and lose 2 otherwise. Expected net payoff?|0.5. Subtract 1.5 from 2.

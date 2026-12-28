@@ -11,7 +11,7 @@ const names=['Numerical reasoning','Coding challenge','Interview discussion','Sc
 const avg=(arr:Attempt[])=>arr.length?Number((arr.reduce((n,x)=>n+score(x).total,0)/arr.length).toFixed(1)):0
 const draftKey='qd-current-practice-v1'
 const read=():Draft|null=>{try{return JSON.parse(localStorage.getItem(draftKey)||'null')}catch{return null}}
-function blank(week:number):Draft{return {week,stage:0,start:Date.now(),seconds:[],answers:['','','',''],code:'',reason:'',note:'',marks:Array(8).fill(false)}}
+function blank(week:number):Draft{return {week,beganAt:Date.now(),stage:0,start:Date.now(),seconds:[],answers:['','','',''],code:'',reason:'',note:'',marks:Array(8).fill(false)}}
 function Benchmarks(){
  return <details className="card bench"><summary>How the benchmarks work</summary>
  <p>These are QuantDesk practice targets. They reflect skills described in <a href="https://www.janestreet.com/trading-interviews/" target="_blank" rel="noreferrer">Jane Street’s trading interviews</a> and <a href="https://www.citadel.com/careers/career-perspectives/our-quantitative-research-interview-process/" target="_blank" rel="noreferrer">Citadel’s research interviews</a>. They are independent of your university and do not predict a hiring decision.</p>
@@ -41,9 +41,9 @@ function Marking({d,change}:{d:Draft,change?:(x:Partial<Draft>)=>void}){
  {[idea,check,'Stated an assumption and gave a concrete example.','Explained my conclusion aloud and identified a limitation.'].map((v,j)=>tick(j+4,v,!d.reason.trim()))}</div>
  {change?<div className="card"><label>Next practice priority<textarea rows={2} maxLength={600} placeholder="Which mistake will you revisit on Sunday?" value={d.note} onChange={e=>change({note:e.target.value})}/></label></div>:d.note&&<section className="card"><h2>Review notes</h2><p>{d.note}</p></section>}</>
 }
-type Props={initial:number,rows:Item[],attempts:Attempt[],save:(a:Attempt)=>Promise<boolean>,saving:boolean,jump:(i:number)=>void}
-export default function Exams({initial,rows,attempts,save,saving,jump}:Props){
- const [draft,setDraft]=useState<Draft|null>(read),[w,setW]=useState(initial),[phase,setPhase]=useState(Math.floor((initial-1)/8)),[now,setNow]=useState(Date.now()),[review,setReview]=useState<Attempt|null>(null),[warning,setWarning]=useState(false),[confirm,setConfirm]=useState(false)
+type Props={initialResult?:string,mastery:()=>void,initial:number,rows:Item[],attempts:Attempt[],save:(a:Attempt)=>Promise<boolean>,saving:boolean,jump:(i:number)=>void}
+export default function Exams({initialResult,mastery,initial,rows,attempts,save,saving,jump}:Props){
+ const [draft,setDraft]=useState<Draft|null>(read),[w,setW]=useState(initial),[phase,setPhase]=useState(Math.floor((initial-1)/8)),[now,setNow]=useState(Date.now()),[review,setReview]=useState<Attempt|null>(()=>attempts.find(a=>a.id===initialResult&&a.week===initial)||null),[warning,setWarning]=useState(false),[confirm,setConfirm]=useState(false)
  const ref=useRef<HTMLDivElement>(null)
  const d=draft?.week===w?draft:null
  const records=attempts.filter(x=>x.week===w),first=firsts(attempts),last=first.filter(x=>x.week>=29),hits=last.filter(x=>score(x).pass).length
@@ -70,11 +70,11 @@ export default function Exams({initial,rows,attempts,save,saving,jump}:Props){
  return ()=>clearInterval(clock)},[isTest])
  async function finish(){
  if(!d)return
- const a={...d,id:crypto.randomUUID(),date:dateString()}
+ const a={...d,id:crypto.randomUUID(),date:dateString(),submittedAt:Date.now()}
  if(await save(a)){sync(null);setReview(a);top()}
  }
  const inputKey='Numeric response'
- if(review)return <div className="examStack"><div className="row"><button className="link" onClick={()=>choose(w)}><ChevronLeft/>Week {w}</button><small>Attempt {records.findIndex(a=>a.id===review.id)+1} · {fmt(review.date)}</small></div><Breakdown d={review}/><Impact a={review} rows={rows} jump={jump} latest={records.at(-1)?.id===review.id}/><Marking d={review}/><button className="primary" onClick={()=>choose(w)}>Back to assessments</button></div>
+ if(review)return <div className="examStack"><div className="row"><button className="link" onClick={()=>choose(w)}><ChevronLeft/>Week {w}</button><small>Attempt {records.findIndex(a=>a.id===review.id)+1} · {fmt(review.date)}</small></div><Breakdown d={review}/><button className="link" onClick={mastery}>View mastery</button><Impact a={review} rows={rows} jump={jump} latest={records.at(-1)?.id===review.id}/><Marking d={review}/><button className="primary" onClick={()=>choose(w)}>Back to assessments</button></div>
  if(d)return <div className="examStack" ref={ref}>
  <section className="card examHead"><div className="row"><div><span className="kicker">Week {w} · {d.stage+1} of 4</span><h2>{names[d.stage]}</h2></div>
  {isTest?<strong className={'clock '+(remaining<=60?'under':'')}><Timer/>{time(remaining)}</strong>:<small>Allow 10 min</small>}</div>
@@ -97,6 +97,7 @@ export default function Exams({initial,rows,attempts,save,saving,jump}:Props){
  <section className="card progressPanel"><div className="row"><h2>Interview readiness</h2><span className={'tag '+(ready?'mint':'blue')}>{ready?'Benchmark met':last.length===4?'Below benchmark':'In progress'}</span></div>
  <div className="results">{[['Assessed',first.length+' / 32'],['Targets met',first.length?first.filter(a=>score(a).pass).length+' / '+first.length:'—'],['Recent avg.',latest.length?avg(latest)+'/100':'—'],['Final passes',hits+' / 4']].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div>
  <p>Final benchmark · Average 85+ and meet the targets in at least three of Weeks 29–32 on first attempts. {last.length?'Final average so far '+avg(last)+'/100.':''}</p>
+ <button className="link" onClick={mastery}>View mastery</button>
  {latest.length>0&&<p>Recent averages ({latest.length} weeks) · {(['math','code','reasoning'] as const).map((k,i)=>['Math','Code','Explanation'][i]+' '+Number((latest.reduce((n,a)=>n+score(a)[k],0)/latest.length).toFixed(1))+'/'+[40,40,20][i]).join(' · ')}</p>}</section>
  {records.length>0&&<Impact a={records[records.length-1]} rows={rows} jump={jump} latest={true}/>}
  <Benchmarks/>
