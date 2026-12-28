@@ -1,5 +1,7 @@
 'use client'
 import {useState,useEffect,useRef,ReactNode} from 'react'
+import {adapt,hardLimit} from './adaptive'
+import {PlanFeedback} from './focus'
 import Exams from './exams'
 import {assessSetup,score,goal as examGoal,type Attempt} from './scoring'
 import {ClipboardCheck,LayoutDashboard,Map,Target,CalendarDays,Brain,FolderKanban,Trophy,LibraryBig,ChartCandlestick,Settings,PanelLeft,Search,Plus,Check,ChevronDown,ChevronRight,ChevronLeft,Clock3,ListChecks,Trash2,X,Download,ExternalLink,GraduationCap,Menu,Pencil,LucideIcon,Copy} from 'lucide-react'
@@ -33,6 +35,8 @@ export default function Page(){
  useEffect(()=>{
  let active=true
  const requested=Number(new URLSearchParams(location.search).get('assessment'))
+ const plannerWeek=Number(new URLSearchParams(location.search).get('planner'))
+ if(Number.isInteger(plannerWeek)&&plannerWeek>=1&&plannerWeek<=64){setPage(3);setWeek(plannerWeek-1-weekNumber(dateString()))}
  if(Number.isInteger(requested)&&requested>=1&&requested<=32){setPage(10);setExamWeek(requested)}
  ;(async()=>{try{
  const r=await fetch('/api/desk',{cache:'no-store'})
@@ -40,8 +44,9 @@ export default function Page(){
  if(!r.ok)throw Error()
  const state=await r.json() as {version:number,data:Desk|null};if(!active)return
  const d=dateString();version.current=state.version;setToday(d)
- if(state.data?.assessments)setDesk(state.data)
- else await commit(assessSetup(installPlan(state.data||seed('2026-12-29'))),'',true)
+ const next=adapt(assessSetup(installPlan(state.data||seed('2026-12-29'))),d)
+ if(next===state.data)setDesk(next)
+ else await commit(next,'',true)
  }catch{setLoading('Could not load your workspace.')}})()
  const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setMenu(false);setQuick(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();if(!document.querySelector('dialog[open]'))search()}}
  const t=setInterval(()=>setToday(dateString()),30000)
@@ -50,6 +55,13 @@ export default function Page(){
  useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),2200);return ()=>clearTimeout(t)}},[notice])
  async function commit(data:Desk,msg='',initial=false){
  if(busy.current)return
+ if(!initial&&desk){
+ const sums=(data:Desk)=>{const map=new globalThis.Map<number,number>();for(const x of data.rows)if(x.kind==='Task'){
+ const i=weekNumber(x.date);map.set(i,(map.get(i)||0)+Number(x.minutes))}return map}
+ const before=sums(desk)
+ for(const [i,n] of sums(data))if(n>hardLimit&&n>(before.get(i)||0)){
+ setErr('The week of '+fmt(weekStart(i))+' would exceed 15 hours. Free up '+dur(n-hardLimit)+' first, or pick another week.');return}
+ }
  busy.current=true;setSaving(true);setErr('')
  try{
  const r=await fetch('/api/desk',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({data,version:version.current})})
@@ -66,7 +78,7 @@ export default function Page(){
  function openExam(w:number){setExamWeek(w);go(10)}
  async function saveExam(a:Attempt){
  const next=rows.map(x=>x.exam===a.week?{...x,done:true}:x)
- return !!(await commit({...desk!,rows:next,assessments:[...attempts,a]},'Assessment saved'))
+ return !!(await commit(adapt({...desk!,rows:next,assessments:[...attempts,a]},a.date),'Assessment saved · Plan updated'))
  }
  function examLink(n:number){
  const a=attempts.find(x=>x.week===n)
@@ -89,12 +101,28 @@ export default function Page(){
  const chartMax=Math.max(3,Math.ceil(Math.max(...plotted.map(x=>x.total))/180)*3)
  const titleDate=fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})
  function create(k:string,p:any={}){show({id:'',title:'',kind:k,area:filter||(k==='Experiment'?areas[8]:k==='Competition'?areas[4]:areas[0]),date:['Task','Revision','Experiment'].includes(k)?today:'',status:statuses[k]?.[0],...({Task:{minutes:30},Milestone:{phase:at},Goal:{current:0,target:10,unit:'problems'},Revision:{step:0},Experiment:{mode:'Paper trade',rules:settings.rules,adherence:'Pending'}} as any)[k],...p})}
- function update(x:Item,msg='',remove=false){const list=remove?rows.filter(r=>r.id!==x.id):x.id?rows.map(r=>r.id===x.id?x:r):[...rows,{...x,id:crypto.randomUUID()}];commit({...desk!,rows:list},msg)}
- function toggle(x:Item){update({...x,done:!x.done},x.done?'Reopened':x.kind==='Task'?dur(x.minutes)+' logged':'Milestone completed')}
+ function update(x:Item,msg='',remove=false){
+ let list=remove?rows.filter(r=>r.id!==x.id):x.id?rows.map(r=>r.id===x.id?x:r):[...rows,{...x,id:crypto.randomUUID()}]
+ if(x.group&&x.kind==='Revision'&&x.rated&&!remove){
+ const remaining=list.some(r=>r.kind==='Revision'&&r.group===x.group&&!r.rated)
+ if(!remaining)list=list.map(r=>r.group===x.group&&r.role==='recall'?{...r,done:true}:r)
+ }
+ if(x.group&&x.role==='recall'&&!remove&&x.edited){
+ list=list.map(r=>r.kind==='Revision'&&r.group===x.group&&!r.rated&&!r.edited?{...r,date:x.date}:r)
+ }
+ commit({...desk!,rows:list},msg)
+ }
+ function openCard(x:Item){const card=revs.find(r=>r.group===x.group&&!r.rated)
+ if(card)show({...card,kind:'Recall'});else show(x)}
+ function linked(x:Item){
+ const group=revs.filter(r=>r.group===x.group&&!r.rated)
+ return x.role==='recall'&&group.length>0?<button type="button" className="link" onClick={()=>openCard(x)}>Review {group.length} {group.length>1?'cards':'card'}</button>:null
+ }
+ function toggle(x:Item){if(!x.done&&x.role==='recall'&&revs.some(r=>r.group===x.group&&!r.rated)){openCard(x);return}update({...x,done:!x.done},x.done?'Reopened':x.kind==='Task'?dur(x.minutes)+' logged':'Milestone completed')}
  function check(x:Item){return <button disabled={saving} role="checkbox" aria-checked={!!x.done} aria-label={x.title} onClick={()=>toggle(x)} className={'checkbox '+(x.done?'checked':'')}>{x.done&&<Check size={14} strokeWidth={3}/>}</button>}
  function resource(x:Item){return x.url&&x.source?<a className="source" href={x.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>{x.source}</a>:null}
  function task(x:Item){if(x.exam)return <div key={x.id} className="testTask"><ClipboardCheck/><div><button className="topic" onClick={()=>openExam(x.exam)}>{x.title}</button>{examLink(x.exam)}</div><small>{x.done?<Check size={15}/>:<Clock3 size={14}/>}{dur(x.minutes)}</small></div>
- if(page===3&&x.activity)return <div className={'session '+(x.done?'complete':'')} key={x.id}>{check(x)}<div><button className="topic" onClick={()=>show(x)}>{x.title}</button><div className="sessionMeta"><span className={x.activity==='Milestone'?'green':''}>{x.activity}</span>{resource(x)}</div></div><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></div>
+ if((page===3&&x.activity)||x.focus)return <div className={'session '+(x.focus?'personal ':'')+(x.done?'complete':'')} key={x.id}>{check(x)}<div><button className="topic" onClick={()=>show(x)}>{x.title}</button><div className="sessionMeta"><span className={x.activity==='Milestone'?'green':''}>{x.activity}</span>{resource(x)}{x.focus&&<span>Week {x.focus} result</span>}{x.funded&&<span>Reduced from {dur(x.funded.minutes)}</span>}{linked(x)}</div></div><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></div>
  return <div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="taskbody" onClick={()=>show(x)}><span>{x.title}</span><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></button></div>}
  function stat(icon:LucideIcon,label:string,value:any,suffix:string,p:number,color:string){
  const Icon=icon;return <button className="card metric" onClick={()=>go(p)}><span className={'tile '+color}><Icon/></span><span><span className="muted">{label}</span><strong>{value}<small>{suffix}</small></strong></span></button>}
@@ -104,7 +132,7 @@ export default function Page(){
  <div className="plot">{[0,1,2,3].map(i=><div className="gridline" style={{bottom:i*100/3+'%'}} key={i}><small>{chartMax*i/3}h</small></div>)}
  {plotted.map(x=><button key={x.date} className="bar" aria-label={fmt(x.date)+' planned '+dur(x.total)+' logged '+dur(x.logged)} onClick={()=>{go(3);setWeek(x.date<monday?-1:x.date>add(monday,6)?1:0)}}><span style={{height:x.total*100/(chartMax*60)+'%'}}><b style={{height:percent(x.logged,x.total)+'%'}}/></span><small className={x.date===today?'now':''}>{fmt(x.date,{weekday:'short'})}</small><em>{fmt(x.date)} · {dur(x.logged)} / {dur(x.total)}</em></button>)}</div></div>}
  function goal(x:Item){return <div className="goal" key={x.id}><button onClick={()=>show(x)}><div className="row"><Tag area={x.area}/><small>{x.current>=x.target?'Completed':x.paused?'Paused':x.date?'Due '+fmt(x.date):'Active'}</small></div><h3>{x.title}</h3><Progress n={x.current} tot={x.target}/><div className="row"><small>{x.current} / {x.target} {x.unit}</small><b>{percent(x.current,x.target)}%</b></div></button><button className="icon border" disabled={saving||x.current>=x.target||x.paused} aria-label={'Increment '+x.title} onClick={()=>update({...x,current:Math.min(x.current+1,x.target)},'Progress updated')}><Plus size={17}/></button></div>}
- function review(x:Item){return <div className="review" key={x.id}><button onClick={()=>show(x)}><strong>{x.title}</strong><small>{x.area} · {x.date<today?'Overdue':x.date===today?'Due today':fmt(x.date)} · {x.step?'Level '+x.step:'New'}</small></button><button className="soft" onClick={()=>show({...x,kind:'Recall'})}>Review</button></div>}
+ function review(x:Item){return <div className="review" key={x.id}><button onClick={()=>show(x)}><strong>{x.title}</strong><small>{x.area}{x.focus?' · Week '+x.focus+' assessment':''} · {x.date<today?'Overdue':x.date===today?'Due today':fmt(x.date)} · {x.step?'Level '+x.step:'New'}</small></button><button className="soft" onClick={()=>show({...x,kind:'Recall'})}>Review</button></div>}
  function overview(){return <>
  <section className="hero"><div className="eyebrow"><span className="dot"/>{phase<0?'Roadmap complete':'Phase '+(at+1)+' of 4'}<i/> {phases[at][2]}</div>
  <h1>{phase<0?'Roadmap complete':phases[at][0]}</h1><p>{phase<0?'Keep refining your research and interview skills.':phases[at][1]}</p>
@@ -120,20 +148,21 @@ export default function Page(){
  {list.map(x=><div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="described" onClick={()=>show(x)}><strong>{x.title}</strong><p>{x.notes}</p></button><button className="icon border" title="Plan as task" aria-label={'Plan '+x.title} onClick={()=>create('Task',{title:x.title,notes:x.notes,area:x.area})}><CalendarDays/></button></div>)}
  <div className="weekGrid">{weeks.slice(i*8,i*8+8).map(([v],j)=>{const n=i*8+j;const sessions=tasks.filter(t=>weekNumber(t.date)===n);return <button key={n} onClick={()=>jump(n)}><small>Week {n+1} · {fmt(weekStart(n))}</small><strong>{v}</strong><Progress n={sessions.filter(done).length} tot={sessions.length}/><small>{sessions.filter(done).length} / {sessions.length} tasks</small></button>})}</div>
  <button className="link" onClick={()=>create('Milestone',{phase:i})}><Plus/>Add milestone</button></section>})}</>}
- const repeat=tasks.filter(x=>!x.exam&&weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
+ const repeat=tasks.filter(x=>!x.exam&&!x.focus&&!x.funded&&weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
  function duplicateWeek(){
  const copies=repeat.map(x=>({...x,id:crypto.randomUUID(),date:add(x.date,7),done:false}))
  commit({...desk!,rows:rows.concat(copies)},copies.length+' tasks copied')
  }
  function planner(){return <>
  <section className="card weekInfo">
- <div className="row"><span className="kicker">{lesson?'Phase '+(Math.floor(selected/8)+1)+' · Week '+(selected+1)+' of 32':selected===-1?'Preparation week':'Learning roadmap'}</span>
+ <div className="row"><span className="kicker">{lesson?'Phase '+(Math.floor(selected/8)+1)+' · Week '+(selected+1)+' of 32':selected===-1?'Preparation week':selected>=32?'After Week 32':'Learning roadmap'}</span>
  <select className="compact" aria-label="Jump to roadmap week" value={lesson?selected:''} onChange={ev=>{if(ev.target.value!=='')jump(+ev.target.value)}}>
  <option value="" disabled>Jump to week</option>{weeks.map(([v],i)=><option key={v} value={i}>Week {i+1} · {v}</option>)}</select></div>
- <h2>{lesson?lesson[0]:'32-week study plan'}</h2>
- {lesson?<><p>{projectFor(selected+1)[2]} · {lesson[5].slice(2).split('|')[0]}</p><button className="link" onClick={()=>{const p=all('Project').find(x=>x.title===projectFor(selected+1)[2]);if(p)show(p);else go(5)}}><FolderKanban size={16}/>Project milestones</button></>:<><p>4 Jan – 15 Aug 2027 · 15 hours per week</p><button className="link" onClick={()=>jump(0)}><CalendarDays size={16}/>Open Week 1</button></>}
+ <h2>{lesson?lesson[0]:selected>=32?'Follow-up practice':'32-week study plan'}</h2>
+ {lesson?<><p>{projectFor(selected+1)[2]} · {lesson[5].slice(2).split('|')[0]}</p><button className="link" onClick={()=>{const p=all('Project').find(x=>x.title===projectFor(selected+1)[2]);if(p)show(p);else go(5)}}><FolderKanban size={16}/>Project milestones</button></>:<><p>{selected>=32?'Continue with practice based on your assessments.':'4 Jan – 15 Aug 2027 · 15 hours per week'}</p><button className="link" onClick={()=>jump(0)}><CalendarDays size={16}/>Open Week 1</button></>}
  {lesson&&examLink(selected+1)}</section>
  <section className="card">{plannerNav()}<Progress n={sum(weekly.filter(done))} tot={settings.hours*60}/><div className="row"><p>{dur(sum(weekly.filter(done)))} logged of {settings.hours}h target</p><small>{dur(sum(weekly))} planned</small></div>{sum(weekly)>settings.hours*60&&<p className="over">Over your weekly target by {dur(sum(weekly)-settings.hours*60)}.</p>}{repeat.length>0&&sum(weekly)<settings.hours*60&&<button className="link repeat" onClick={()=>show({id:'',title:'Copy tasks',kind:'Copy'})}><Copy size={16}/>Copy from previous week</button>}</section>
+ <PlanFeedback tasks={tasks} index={selected} attempts={attempts} jump={jump} open={openExam} edit={show}/>
  {weekDays.map(d=><section key={d} className={'card day '+(today===d?'current':'')}><div className="row"><h2>{fmt(d,{weekday:'long',day:'numeric',month:'short'})}{today===d?' · Today':''}</h2><div className="cluster"><small>{dur(sum(on(d).filter(done)))} / {dur(sum(on(d)))}</small><button className="icon border" aria-label={'Add task for '+d} onClick={()=>create('Task',{date:d})}><Plus/></button></div></div>{on(d).map(task)}</section>)}</>}
  function records(){
  const list=all(kind).filter(x=>!filter||x.area===filter).sort(byDate)
@@ -166,6 +195,7 @@ export default function Page(){
  if(config){const {name,course,university,hours,rules}=y;commit({...desk!,settings:{name,course,university,hours,rules}},'Settings saved');return}
  if(m)y.phase=+y.phase
  if(a)y.done=!!form.querySelector('input:checked')
+ if(a||r)y.edited=true
  if(g)y.paused=!!form.querySelector('input:checked')
  if(c&&y.rank&&y.field&&y.rank>y.field){setErr('Rank cannot exceed the number of participants.');return}
  if(e){if(y.status==='Closed'&&y.adherence==='Pending'&&y.pnl>=-y.risk){setErr('Record whether the risk rules were followed.');return}
@@ -174,9 +204,9 @@ export default function Page(){
  }
  const planned=a&&x.date?sum(tasks.filter(t=>t.id!==x.id&&weekNumber(t.date)===weekNumber(x.date)))+Number(x.minutes):0
  return <form onSubmit={submit}>
- {a&&resource(x)}
- {a&&planned>settings.hours*60&&<p className="over" role="status">This would put the week {dur(planned-settings.hours*60)} over your {settings.hours}h target.</p>}
- {config?<>{field('name','Career goal')}{field('course','Degree')}{field('university','University')}{num('hours','Weekly study target (hours)',0.5,true,0.5)}{field('rules','Default risk rules for new experiments','textarea')}</>:<>
+ {a&&resource(x)}{a&&linked(x)}
+ {a&&planned>Math.min(hardLimit,settings.hours*60)&&<p className="over" role="status">This would put the week {dur(planned-Math.min(hardLimit,settings.hours*60))} over {Math.min(15,settings.hours)}h. The weekly limit is 15h.</p>}
+ {config?<>{field('name','Career goal')}{field('course','Degree')}{field('university','University')}{field('hours','Weekly study target (hours, up to 15)','number',true,{min:0.5,max:15,step:0.5})}{field('rules','Default risk rules for new experiments','textarea')}</>:<>
  {field('title',r?'Recall question':e?'Strategy or experiment':c?'Competition name':'Title')}
  <div className="fields">{select('area','Subject',areas)}
  {m?<label>Phase<select name="phase" defaultValue={x.phase}>{phases.map(([v],i)=><option value={i} key={v}>{v}</option>)}</select></label>:!b&&field('date',r?'Next review':a||c||e?'Date':'Target date (optional)','date',a||r||e||c)}</div>
@@ -194,7 +224,7 @@ export default function Page(){
  const next=(v:number)=>v===0?0:Math.min(intervals.length,x.step+v)
  return <><Tag area={x.area}/><h2 className="prompt">{x.title}</h2>{answer?<><p className="answer">{x.notes}</p><h3>When should this return?</h3><div className="choices">{['Again','Good','Easy'].map((v,i)=>{
  const n=i===0?0:intervals[next(i)-1]
- return <button key={v} className="soft" onClick={()=>update({...x,kind:'Revision',date:add(today,n),step:next(i)},n===1?'Due tomorrow':n?'Next review in '+n+' days':'Due again today')}>{v}<small>{n===0?'Today':n===1?'Tomorrow':n+' days'}</small></button>})}</div></>:<button className="primary" onClick={()=>setAnswer(true)}>Show answer</button>}</>}
+ return <button key={v} className="soft" onClick={()=>update({...x,kind:'Revision',date:add(today,n),step:next(i),rated:true},n===1?'Due tomorrow':n?'Next review in '+n+' days':'Due again today')}>{v}<small>{n===0?'Today':n===1?'Tomorrow':n+' days'}</small></button>})}</div></>:<button className="primary" onClick={()=>setAnswer(true)}>Show answer</button>}</>}
  const subtitle=['','A 32-week learning path from fundamentals to interview practice.','Track measurable outcomes across nine subjects.','Check off tasks to log time. Saving an assessment logs its hour once.','Recall the answer before revealing it. Your rating schedules the next review.','Build a portfolio of reproducible, tested research.','Benchmark your performance in timed contests and quant challenges.','Keep reading notes and turn key ideas into recall questions.','Record simulated trades, risk limits and outcomes.','Manage your study preferences and export your records.','Weekly mock interviews and first-attempt scores.'][page]
  const navigation=(start:number,end:number)=>nav.slice(start,end).map(([label,I],i)=><button key={label} title={label} aria-label={label} className={start+i===page?'selected':''} onClick={()=>start+i===10?openExam(Math.max(1,Math.min(32,selected+1))):go(start+i)}><I/><span>{label}</span>{label==='Revision'&&due.length>0&&<b>{due.length}</b>}</button>)
  const results=rows.filter(x=>[x.title,x.area,x.notes,x.kind,x.source,x.week?'Week '+x.week:'',x.instrument,x.hypothesis].join(' ').toLowerCase().includes(query.toLowerCase())).slice(0,50)

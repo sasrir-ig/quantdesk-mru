@@ -3,6 +3,7 @@ import {useState,useEffect,useRef} from 'react'
 import {ClipboardCheck,Clock3,Check,ChevronLeft,CalendarDays,Code2,Target,Timer,CheckCircle2} from 'lucide-react'
 import {weeks,weekStart} from './plan'
 import {fmt,add,phases,Item,dateString} from './model'
+import {Impact} from './focus'
 import {quant,challenges} from './questions'
 import {type Attempt,type Draft,firsts,goal,limits,params,score} from './scoring'
 const time=(s:number)=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')
@@ -30,7 +31,7 @@ function Marking({d,change}:{d:Draft,change?:(x:Partial<Draft>)=>void}){
  return <label key={n} className="mark"><input type="checkbox" checked={d.marks[n]} disabled={blocked||!change} onChange={e=>{const marks=d.marks.slice();marks[n]=e.target.checked;change?.({marks})}}/><span>{label}</span><small>+{n<4?10:5}</small></label>
  }
  return <>
- <Breakdown d={d}/>
+ {change&&<Breakdown d={d}/>}
  <div className="card answers"><h2>Numerical answers · {time(d.seconds[0])}</h2>
  {quant[d.week-1].map(([q,key,why],i)=><div className="solution" key={q}><strong>{q}</strong><p className={correct[i]?'green':'under'}>{correct[i]?'Correct':'Missed'} · Your answer {d.answers[i]||'—'} · Key {Number(key.toFixed(6))}</p><p>{why}</p></div>)}</div>
  <div className="card answers"><h2>{name} · {time(d.seconds[1])}</h2><p>{spec}</p><pre>{d.code||'No code submitted. Zero coding points.'}</pre>
@@ -73,11 +74,11 @@ export default function Exams({initial,rows,attempts,save,saving,jump}:Props){
  if(await save(a)){sync(null);setReview(a);top()}
  }
  const inputKey='Numeric response'
- if(review)return <div className="examStack"><div className="row"><button className="link" onClick={()=>choose(w)}><ChevronLeft/>Week {w}</button><small>Attempt {records.findIndex(a=>a.id===review.id)+1} · {fmt(review.date)}</small></div><Marking d={review}/><button className="primary" onClick={()=>choose(w)}>Back to assessments</button></div>
+ if(review)return <div className="examStack"><div className="row"><button className="link" onClick={()=>choose(w)}><ChevronLeft/>Week {w}</button><small>Attempt {records.findIndex(a=>a.id===review.id)+1} · {fmt(review.date)}</small></div><Breakdown d={review}/><Impact a={review} rows={rows} jump={jump} latest={records.at(-1)?.id===review.id}/><Marking d={review}/><button className="primary" onClick={()=>choose(w)}>Back to assessments</button></div>
  if(d)return <div className="examStack" ref={ref}>
  <section className="card examHead"><div className="row"><div><span className="kicker">Week {w} · {d.stage+1} of 4</span><h2>{names[d.stage]}</h2></div>
  {isTest?<strong className={'clock '+(remaining<=60?'under':'')}><Timer/>{time(remaining)}</strong>:<small>Allow 10 min</small>}</div>
- <p>{isTest?(remaining?'Your timer keeps running if you leave. Answers lock at zero.':'Time is up. Your responses are locked.'): 'Check your submission against the rubric and save all three section scores.'}</p>
+ <p>{isTest?(remaining?'Your timer keeps running if you leave. Answers lock at zero.':'Time is up. Your responses are locked.'): 'Check your submission against the rubric. Saving adjusts upcoming practice and revision within 15 hours per week.'}</p>
  {warning&&<p className="over">Draft storage unavailable. Keep this page open until you save.</p>}</section>
  {d.stage===0?<section className="card answers"><p>No calculator. Use a number, a fraction or a percentage. Omit thousands separators. Round decimals to at least four places. Give probabilities on a 0–1 scale.</p>
  {quant[w-1].map(([q],i)=><label key={i} className="solution">{i+1}. {q}<input autoComplete="off" aria-label={inputKey+' '+(i+1)} maxLength={42} disabled={!remaining} placeholder="Your answer" value={d.answers[i]} onChange={e=>{const answers=d.answers.slice();answers[i]=e.target.value;change({answers})}}/></label>)}</section>:d.stage===1?<section className="card answers"><h2>{name}</h2><p>{spec}</p><pre>Example · {example}</pre><p>Use any language in your own editor. Save your unassisted solution here before time runs out. Include the runtime and memory costs. You’ll run the checks locally after the discussion.</p>
@@ -89,7 +90,7 @@ export default function Exams({initial,rows,attempts,save,saving,jump}:Props){
  <section className="card weekInfo prep"><div className="row"><span className="kicker">Week {w} · {date(w)}</span><button className="link" onClick={()=>jump(w-1)}><CalendarDays size={16}/>Weekly planner</button></div>
  <h2>{weeks[w-1][0]}</h2><p>Target <strong>{target}/100</strong> · Coding challenge · {name}</p>
  <div className="rounds">{['Math · 12 min','Code · 30 min','Explain · 8 min','Review · 10 min'].map((v,i)=><div key={v}><small>{v}</small><strong>{[m+' of 40 pts',c+' of 40 pts',r+' of 20 pts','Self-check'][i]}</strong></div>)}</div>
- <p>These are minimum scores for practice, independent of employer cutoffs. Only first attempts count. Start without notes and have your editor ready. Timed drafts stay in this browser until you save.</p>
+ <p>These are minimum scores for practice, independent of employer cutoffs. First attempts count for readiness. The latest saved score adjusts upcoming practice and revision inside your 15-hour week. Start without notes and have your editor ready. Timed drafts stay in this browser until you save.</p>
  <button className="primary" disabled={!!draft||saving} onClick={()=>{setNow(Date.now());sync(blank(w));top()}}><Timer/>{records.length?'Retake for practice':'Start assessment'}</button>
  {records.slice().reverse().map((a,i)=><button className="resultRow" key={a.id} onClick={()=>{setReview(a);top()}}><span>{i===records.length-1?'First attempt':'Retake '+(records.length-i-1)} · {fmt(a.date)}</span><strong>{score(a).total}/100 · View results</strong></button>)}
  </section>
@@ -97,6 +98,7 @@ export default function Exams({initial,rows,attempts,save,saving,jump}:Props){
  <div className="results">{[['Assessed',first.length+' / 32'],['Targets met',first.length?first.filter(a=>score(a).pass).length+' / '+first.length:'—'],['Recent avg.',latest.length?avg(latest)+'/100':'—'],['Final passes',hits+' / 4']].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div>
  <p>Final benchmark · Average 85+ and meet the targets in at least three of Weeks 29–32 on first attempts. {last.length?'Final average so far '+avg(last)+'/100.':''}</p>
  {latest.length>0&&<p>Recent averages ({latest.length} weeks) · {(['math','code','reasoning'] as const).map((k,i)=>['Math','Code','Explanation'][i]+' '+Number((latest.reduce((n,a)=>n+score(a)[k],0)/latest.length).toFixed(1))+'/'+[40,40,20][i]).join(' · ')}</p>}</section>
+ {records.length>0&&<Impact a={records[records.length-1]} rows={rows} jump={jump} latest={true}/>}
  <Benchmarks/>
  {item(w)?.prompt&&<details className="card bench"><summary>Sunday recall prompt</summary><p>{item(w)?.prompt}</p><p>Use the separate weekly review hour to revisit this question and any missed checks.</p></details>}
  <section className="card schedule"><div className="row"><h2>Assessment calendar</h2><select className="compact" value={phase} aria-label="Assessment phase" onChange={e=>setPhase(+e.target.value)}>{phases.map((p,i)=><option value={i} key={i}>{p[2]}</option>)}</select></div>

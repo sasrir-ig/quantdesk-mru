@@ -342,3 +342,23 @@ form .source{background:var(--pale);padding:12px;border-radius:10px;font-size:.9
 .controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
 .controls p{font-size:.94rem}
 @media(max-width:730px){.rounds{grid-template-columns:1fr 1fr}.rounds div{padding:13px}.progressPanel .results{grid-template-columns:1fr 1fr}.examStack .row{flex-wrap:wrap}.scoreline{grid-template-columns:89px 1fr auto;gap:6px}.scoreline small{font-size:.79rem}.bench th,.bench td{padding:9px 2px;font-size:.77rem}.examHead p{font-size:.81rem}.examHead .kicker{font-size:.68rem}.examHead h2{font-size:1rem}.clock{font-size:1rem}.answers{grid-template-columns:minmax(0,1fr)}}
+.adaptive h2{display:flex;align-items:center;gap:10px}
+.adaptive h2 svg{color:var(--green)}
+.adaptive>.row:first-child{margin-bottom:10px}
+.adaptive>p{max-width:78ch;margin-bottom:10px}
+.adaptive>.soft,.adaptive>.link{margin:14px 0 0}
+.gapItem{padding:13px 0;border-top:1px solid #e5ece9;font-size:.96rem}
+.gapItem>.row{align-items:flex-start}
+.gapItem strong{font-weight:570;line-height:1.45}
+.gapItem small{margin:4px 0}
+.slotLine{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.slotLine button,.slotLine span{display:inline-flex;align-items:center;gap:6px;background:#eef8f4;color:#056349;font-size:.855rem;font-weight:510;border-radius:6px;padding:6px 9px}
+.slotLine button:hover{background:#dbf4ea}
+.why{margin-top:13px;border-top:1px solid var(--line);padding-top:13px}
+.why summary{font-size:.91rem;font-weight:550;cursor:pointer;color:#456258}
+.why p,.delta{margin-top:10px;font-size:.9rem}
+.delta small{white-space:nowrap}
+.personal .sessionMeta>span:first-child{font-weight:560;color:var(--green)}
+.personal .topic{font-weight:560}
+.personal .sessionMeta button{font-size:.86rem;background:#e1f5ec;padding:4px 9px;border-radius:7px}
+@media(max-width:580px){.adaptive h2{font-size:1rem}.slotLine button,.slotLine span{font-size:.81rem}.gapItem>.row,.delta{flex-wrap:wrap}.adaptive>.soft{font-size:.83rem;padding-inline:10px}}
