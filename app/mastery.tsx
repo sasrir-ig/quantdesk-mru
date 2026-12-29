@@ -1,9 +1,10 @@
 'use client'
+import Report from './report'
 import {paper} from './monthly'
 import {type Baseline,percentOf,correct} from './diagnostic-data'
 import {useState} from 'react'
-import {ChevronDown,ChevronRight,ChevronLeft,ChartNoAxesCombined,ClipboardCheck,Layers,Repeat2,CalendarDays,Calculator,Dices,ChartColumn,Braces,Workflow,Landmark,ChartSpline,BookOpenCheck,ChartCandlestick} from 'lucide-react'
-import {type Item,areas,fmt,dateString} from './model'
+import {ChevronDown,ChevronRight,ChevronLeft,FileChartColumn,ChartNoAxesCombined,ClipboardCheck,Layers,Repeat2,CalendarDays,Calculator,Dices,ChartColumn,Braces,Workflow,Landmark,ChartSpline,BookOpenCheck,ChartCandlestick} from 'lucide-react'
+import {type Desk,type Item,areas,fmt,dateString} from './model'
 import {weekNumber,weeks} from './plan'
 import {type Attempt} from './scoring'
 import {history,subjects,effects,rate,readiness,level,labelFor,round,syllabus,type Result} from './mastery-data'
@@ -120,10 +121,10 @@ function Practice({results,rows,jump,openExam}:{results:Result[]}&Omit<Props,'at
  </article>)}</>}
  </section>
 }
-export default function Mastery({attempts,rows,openExam,jump,baseline}:Props&{baseline?:Baseline&{round?:number}}){
- const [tab,setTab]=useState(0),[area,setArea]=useState(-1)
+export default function Mastery({attempts,rows,openExam,jump,baseline,desk,today,diagnostic,initialReport}:Props&{desk:Desk,today:string,diagnostic:()=>void,initialReport:boolean,baseline?:Baseline&{round?:number}}){
+ const [tab,setTab]=useState(initialReport?3:0),[area,setArea]=useState(-1)
  const results=history(attempts)
- return <div className="mastery"><Benchmark ready={readiness(results)} openExam={openExam}/>
- <div className="mTabs">{[Layers,ChartNoAxesCombined,Repeat2].map((Icon,i)=><button key={i} aria-pressed={tab===i} onClick={()=>setTab(i)}><Icon size={17}/>{['Topic mastery','Score history','Practice impact'][i]}</button>)}</div>
- {tab===0?<TopicMap baseline={baseline} results={results} openExam={openExam} viewHistory={id=>{setArea(id);setTab(1)}}/>:tab===1?<History results={results} openExam={openExam} area={area} changeArea={setArea}/>:<Practice results={results} rows={rows} openExam={openExam} jump={jump}/>}</div>
+ return <div className="mastery">{tab!==3&&<Benchmark ready={readiness(results)} openExam={openExam}/>}
+ <div className="mTabs">{[Layers,ChartNoAxesCombined,Repeat2,FileChartColumn].map((Icon,i)=><button key={i} aria-pressed={tab===i} onClick={()=>{setTab(i);window.scrollTo(0,0)}}><Icon size={17}/>{['Topic mastery','Score history','Practice impact','Monthly report'][i]}</button>)}</div>
+ {tab===3?<Report desk={desk} today={today} results={results} diagnostic={diagnostic} jump={jump} openExam={openExam}/>:tab===0?<TopicMap baseline={baseline} results={results} openExam={openExam} viewHistory={id=>{setArea(id);setTab(1)}}/>:tab===1?<History results={results} openExam={openExam} area={area} changeArea={setArea}/>:<Practice results={results} rows={rows} openExam={openExam} jump={jump}/>}</div>
 }
