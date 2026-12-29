@@ -19,7 +19,7 @@ export function Recovery({desk,jump,today,index,edit,compact=false}:{desk:Desk,j
  return <section className="card recovery">
  <div className="row"><h2><RefreshCw size={18}/>Recovery plan</h2><span className={'tag '+(active?'orange':'mint')}>{active?status:tasks.length?'Retained':'Monitoring'}</span></div>
  {!active&&!tasks.length?<p>Borderline or off-track forecasts automatically schedule daily practice and spaced revision within your 15-hour limit. Completed work and started revision cycles stay in place.</p>:<>
- <p>{active?'Repeated diagnostic gaps take priority, followed by missed mock questions. The plan refreshes after new first attempts and diagnostics and at the start of each week.':'Previously started or edited work is kept.'}</p>
+ <p>{active?'Repeated diagnostic gaps take priority, followed by missed mock questions. Once a plan starts, its reassessment sets priorities for the next plan.':'Previously started or edited work is kept.'}</p>
  <div className="rescueTarget"><strong>Next mock · {needed}+/100</strong><span>Math ≥30/40 · Code ≥30/40 · Explanation ≥15/20</span></div>
  {!tasks.length&&<p>No eligible study blocks remain. Keep your existing commitments and use your next review session to redo missed mock questions.</p>}
  {weeks.map(w=>{
@@ -33,6 +33,6 @@ export function Recovery({desk,jump,today,index,edit,compact=false}:{desk:Desk,j
  {index===undefined&&<button className="link" onClick={()=>jump(w)}><CalendarDays size={15}/>Open Week {w+1}</button>}
  </div>})}
  </>}
- <details className="why"><summary>How recovery works</summary><p>The next two eligible weeks get up to three sessions each for borderline or five for off track. Each session uses 15–30 minutes from an untouched study, practice or review block on the same day. Revision cards use the scheduled recall time. Finish tasks in the planner and rate cards in Revision.</p><p>On-track forecasts release untouched recovery sessions. The final benchmark requires an average of 85 and three passing first attempts across Weeks 29–32.</p></details>
+ <details className="why"><summary>How recovery works</summary><p>Each plan uses two eligible weeks when available, with up to three sessions each for borderline or five for off track. Each session uses 15–30 minutes from an untouched study, practice or review block on the same day. Revision cards use the scheduled recall time. Finish tasks in the planner and rate cards in Revision.</p><p>On-track forecasts release untouched recovery sessions. The final benchmark requires an average of 85 and three passing first attempts across Weeks 29–32.</p></details>
  </section>
 }

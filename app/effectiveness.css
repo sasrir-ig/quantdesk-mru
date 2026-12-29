@@ -1,0 +1,19 @@
+.effectiveness{display:grid;gap:var(--gap);container-type:inline-size}
+.effectiveness .row,.effItem summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.effectiveness .dHero p{font-size:1rem}
+.effectiveness .card p{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.96rem}
+.effItem{padding:16px 0;border-top:1px solid var(--line);font-size:.94rem}
+.effItem small{display:block;margin-top:5px;font-size:.85rem}
+.effItem summary{cursor:pointer}
+.effItem summary span:first-child{flex:1;min-width:145px}
+.effItem b{font-size:.83rem;border-radius:6px;padding:5px 8px}
+.effItem .high{background:var(--pale);color:var(--dark)}
+.effItem .low,.effectiveness [role=alert]{color:#a43123}
+.effItem .mid{color:#945708}
+.effDetail{padding:10px 16px;background:#f4f8f6;margin-top:12px;border-radius:10px}
+.effQuestion{padding:18px 0;border-top:1px solid var(--line)}
+.effQuestion h3{margin-top:7px}
+.effQuestion label{display:flex;align-items:flex-start;flex-direction:row;gap:10px;line-height:1.45;margin-top:10px}
+.effQuestion input[type=checkbox]{flex-shrink:0}
+.effectiveness .repStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.effectiveness .dActions{margin-top:12px}
