@@ -232,7 +232,8 @@ export function adapt(d:Desk,today:string):Desk{
  for(const a of d.assessments||[])latest.set(a.week,a)
  const pending=[...latest.values()].filter(a=>d.adapted?.[a.week]!==a.id)
  if(!pending.length)return d
- let rows=d.rows.map(x=>({...x})),adapted={...d.adapted}
+ let rows=d.rows.map(x=>({...x}))
+ const adapted={...d.adapted}
  for(const a of pending){
  const active=retire(rows,a,today)
  rows=active.rows

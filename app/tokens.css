@@ -1,0 +1,19 @@
+/* Design tokens. Every other stylesheet uses these instead of literal values. */
+:root{
+/* Neutral surfaces and text */
+--bg:#f7f8f8;--surface:#fff;--raised:#f3f5f4;--line:#e2e6e4;--line-strong:#bfc7c4;--text:#15191a;--muted:#57615e;--overlay:#10181666;
+/* The one accent */
+--accent:#00704f;--accent-strong:#00543c;--accent-soft:#e7f4ee;--accent-line:#9fd0bc;--accent-mid:#8fcfb6;
+/* Dark panels: assessment and lesson headers, code */
+--ink:#14201d;--on-ink:#fff;--on-ink-muted:#c3cfcb;--on-ink-line:#ffffff33;--on-ink-raised:#ffffff14;--accent-on-ink:#8be0ba;--warn-on-ink:#ffcd85;
+/* Status only, never decoration */
+--bad:#a8321f;--bad-soft:#fdefec;--warn:#7d4d00;--warn-soft:#fdf4e1;--state-mid:#e8b84a;--state-low:#c24a35;
+/* Type */
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+--fs-xs:.75rem;--fs-sm:.8125rem;--fs-md:.875rem;--fs-base:.9375rem;--fs-lg:1rem;--fs-xl:1.125rem;--fs-2xl:1.375rem;--fs-3xl:1.75rem;
+/* Spacing on a 4px grid, radii and elevation */
+--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;--s10:40px;--s12:48px;
+--r-xs:2px;--r-sm:6px;--r-md:8px;--r-lg:12px;
+--shadow:0 8px 32px #1018162e;
+--gap:var(--s5);--pad:var(--s6);--side:244px;
+}

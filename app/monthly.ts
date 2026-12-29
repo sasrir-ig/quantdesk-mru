@@ -1,4 +1,4 @@
-import {questions,type Question,type Baseline} from './diagnostic-data'
+import {questions,type Question} from './diagnostic-data'
 import {add,type Desk} from './model'
 import {weekStart} from './plan'
 

@@ -1,7 +1,7 @@
 'use client'
 import {Python} from './python'
 import {useState,useEffect,useRef} from 'react'
-import {ClipboardCheck,Clock3,Check,ChevronLeft,CalendarDays,Code2,Target,Timer,CheckCircle2} from 'lucide-react'
+import {ChevronLeft,CalendarDays,Timer} from 'lucide-react'
 import {weeks,weekStart} from './plan'
 import {fmt,add,phases,Item,dateString} from './model'
 import {Impact} from './focus'
@@ -12,6 +12,7 @@ const names=['Numerical reasoning','Coding challenge','Interview discussion','Sc
 const avg=(arr:Attempt[])=>arr.length?Number((arr.reduce((n,x)=>n+score(x).total,0)/arr.length).toFixed(1)):0
 const draftKey='qd-current-practice-v1'
 const read=():Draft|null=>{try{return JSON.parse(localStorage.getItem(draftKey)||'null')}catch{return null}}
+const expired=(d:Draft)=>d.stage<3&&Date.now()>=d.start+limits[d.stage]*1000
 function blank(week:number):Draft{return {week,beganAt:Date.now(),stage:0,start:Date.now(),seconds:[],answers:['','','',''],code:'',reason:'',note:'',marks:Array(8).fill(false)}}
 function Benchmarks(){
  return <details className="card bench"><summary>How the benchmarks work</summary>
@@ -44,7 +45,7 @@ function Marking({d,change}:{d:Draft,change?:(x:Partial<Draft>)=>void}){
 }
 type Props={initialResult?:string,mastery:()=>void,initial:number,rows:Item[],attempts:Attempt[],save:(a:Attempt)=>Promise<boolean>,saving:boolean,jump:(i:number)=>void}
 export default function Exams({initialResult,mastery,initial,rows,attempts,save,saving,jump}:Props){
- const [draft,setDraft]=useState<Draft|null>(read),[w,setW]=useState(initial),[phase,setPhase]=useState(Math.floor((initial-1)/8)),[now,setNow]=useState(Date.now()),[review,setReview]=useState<Attempt|null>(()=>attempts.find(a=>a.id===initialResult&&a.week===initial)||null),[warning,setWarning]=useState(false),[confirm,setConfirm]=useState(false)
+ const [draft,setDraft]=useState<Draft|null>(read),[w,setW]=useState(initial),[phase,setPhase]=useState(Math.floor((initial-1)/8)),[now,setNow]=useState(()=>Date.now()),[review,setReview]=useState<Attempt|null>(()=>attempts.find(a=>a.id===initialResult&&a.week===initial)||null),[warning,setWarning]=useState(false),[confirm,setConfirm]=useState(false)
  const ref=useRef<HTMLDivElement>(null)
  const d=draft?.week===w?draft:null
  const records=attempts.filter(x=>x.week===w),first=firsts(attempts),last=first.filter(x=>x.week>=29),hits=last.filter(x=>score(x).pass).length
@@ -59,7 +60,7 @@ export default function Exams({initialResult,mastery,initial,rows,attempts,save,
  function top(){window.scrollTo(0,0)}
  function choose(n:number){setW(n);setPhase(Math.floor((n-1)/8));setReview(null);setConfirm(false);top()}
  function sync(v:Draft|null){setDraft(v);try{if(v)localStorage.setItem(draftKey,JSON.stringify(v));else localStorage.removeItem(draftKey)}catch{setWarning(true)}}
- function change(p:Partial<Draft>){if(d&&(d.stage===3||Date.now()<d.start+limits[d.stage]*1000))sync({...d,...p})}
+ function change(p:Partial<Draft>){if(d&&!expired(d))sync({...d,...p})}
  function next(){
  if(!d||d.stage>2)return
  const seconds=[...d.seconds,Math.max(0,Math.min(limits[d.stage],Math.ceil((Date.now()-d.start)/1000)))]

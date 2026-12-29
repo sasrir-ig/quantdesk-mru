@@ -1,3 +1,6 @@
+// Tracker records are open-ended: each kind adds its own fields, and unknown ones must survive.
+// lib/quantdesk/storage.ts checks the fields every view relies on.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Item={id:string,kind:string,title:string,[key:string]:any}
 export type Desk={paper?:import("./paper").Ticket[],study?:Record<number,import("./academy").Notebook>,cycles?:import('./recheck').Cycle[],recoveryKey?:string,monthlies?:(import('./diagnostic-data').Baseline&{round:number,changed:number[]})[],monthDraft?:(import('./diagnostic-data').Draft&{round:number}),monthlyPlan?:boolean,baseline?:import('./diagnostic-data').Baseline,diagnosticDraft?:import('./diagnostic-data').Draft,adapted?:Record<number,string>,assessments?:import('./scoring').Attempt[],curriculum?:number,rows:Item[],settings:{name:string,university:string,course:string,hours:number,rules:string}}
 export const areas=['Mathematics','Probability','Statistics','Programming','DSA','Finance','Derivatives','Market microstructure','Trading practice']
@@ -9,12 +12,12 @@ export const phases=[
 ]
 export function dateString(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 export function add(d:string,n:number){const day=new Date(d+'T12:00:00');day.setDate(day.getDate()+n);return dateString(day)}
-export const fmt=(d:string,style:any={day:'numeric',month:'short'})=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',style)
+export const fmt=(d:string,style:Intl.DateTimeFormatOptions={day:'numeric',month:'short'})=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',style)
 export const dur=(m:number)=>m>=60?Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':''):m+'m'
 export const hours=(m:number)=>Number((m/60).toFixed(2))
 export function seed(today:string):Desk{
  const rows:Item[]=[]
- function put(kind:string,title:string,p:any){rows.push({kind,title,id:'start'+rows.length,...p})}
+ function put(kind:string,title:string,p:Partial<Item>){rows.push({kind,title,id:'start'+rows.length,...p})}
  const dates=(i:number)=>add(today,i)
  const goals:[string,number,string,number][]=[
  ['Solve linear algebra and calculus problems',60,'problems',55],

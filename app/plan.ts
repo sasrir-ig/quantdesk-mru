@@ -328,7 +328,7 @@ export function installPlan(input:Desk):Desk{
  const original=seed('2026-12-29').rows
  const pristine=(r:Item)=>original.some(x=>x.id===r.id&&JSON.stringify(x)===JSON.stringify(r))
  function link(k:string){return {source:books[k][1],url:books[k][2]}}
- function insert(kind:string,id:string,title:string,area:number,extra:any){
+ function insert(kind:string,id:string,title:string,area:number,extra:Partial<Item>){
  const item={kind,id:'plan-'+id,title,area:areas[area],...extra}
  rows.push(item);return item
  }
@@ -351,7 +351,7 @@ export function installPlan(input:Desk):Desk{
  weeks.forEach(([topic,mo,tu,we,fr,sa,su],i)=>{
  const w=i+1
  const [,,project,projectArea]=projectFor(w)
- function session(day:number,minutes:number,title:string,activity:string,k:string,notes:string,a=books[k][0],custom:any={}){
+ function session(day:number,minutes:number,title:string,activity:string,k:string,notes:string,a=books[k][0],custom:Partial<Item>={}){
  const date=add(weekStart(i),day)
  const room=900-rows.filter(x=>x.kind==='Task'&&weekNumber(x.date)===i).reduce((n,x)=>n+x.minutes,0)
  if(room<=0)return

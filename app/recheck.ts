@@ -68,8 +68,9 @@ export function bookCheck(d:Desk,c:Cycle,day:string,today:string):Desk{
 export function cancelCheck(d:Desk,c:Cycle){
  const rows=d.rows.filter(t=>t.recheck!==c.id).map(t=>{
  if(t.checkLoan!==c.id||t.done||t.edited)return t
- const {checkLoan,priorNotes,priorMinutes,...rest}=t
- return {...rest,minutes:priorMinutes,notes:priorNotes}
+ const rest:Item={...t,minutes:t.priorMinutes,notes:t.priorNotes}
+ delete rest.checkLoan;delete rest.priorNotes;delete rest.priorMinutes
+ return rest
  })
  return {...d,rows,cycles:d.cycles?.filter(x=>x.id!==c.id)}
 }

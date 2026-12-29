@@ -11,7 +11,13 @@ export const display=(s:string)=>s==='^NSEI'?'Nifty 50':s.replace('.NS','').repl
 export type Bar=[string,number,number,number,number,number|null,number]
 export type Quote={symbol:string,currency:string,price:number,stamp:number,source:string,start:number,end:number,previous?:number}
 export type Market={quote:Quote,bars:Bar[]}
-export function normalize(raw:any,symbol:string,history:boolean,now=Date.now()):Market{
+type Session={start:number,end:number}
+type Series=(number|null)[]
+/** The parts of Yahoo Finance's chart response that the app reads. */
+export type YahooChart={chart:{result:{timestamp:number[],
+ meta:{symbol:string,currency:string,regularMarketPrice:number,regularMarketTime:number,previousClose?:number,exchangeTimezoneName?:string,currentTradingPeriod?:{regular?:Session}},
+ indicators:{quote:{open:Series,high:Series,low:Series,close:Series,volume?:Series}[],adjclose?:{adjclose:Series}[]}}[]}}
+export function normalize(raw:YahooChart,symbol:string,history:boolean,now=Date.now()):Market{
  const r=raw.chart.result[0],m=r.meta,p=m.currentTradingPeriod?.regular
  const stamp=Number(m.regularMarketTime)*1000
  if(m.symbol.toUpperCase()!==symbol||m.currency!==(isIndia(symbol)?'INR':'USD')||!(m.regularMarketPrice>0)||!stamp||stamp>now+120000)throw Error('Bad quote')
@@ -24,8 +30,9 @@ export function normalize(raw:any,symbol:string,history:boolean,now=Date.now()):
  for(const [i,sec] of r.timestamp.entries()){
  const d=format.format(sec*1000)
  if(d>today||d===today&&(isCrypto(symbol)||!quote.end||now<quote.end+1200000))continue
- if(![q.open[i],q.high[i],q.low[i],q.close[i]].every(v=>Number.isFinite(v)&&v>0))continue
- const row:Bar=[d,q.open[i],q.high[i],q.low[i],q.close[i],q.volume?.[i]??null,adj?.[i]||q.close[i]]
+ const [open,high,low,close]=[q.open[i],q.high[i],q.low[i],q.close[i]]
+ if(!open||!high||!low||!close||![open,high,low,close].every(v=>Number.isFinite(v)&&v>0))continue
+ const row:Bar=[d,open,high,low,close,q.volume?.[i]??null,adj?.[i]||close]
  if(bars.at(-1)?.[0]===d)bars.pop()
  bars.push(row)
  }

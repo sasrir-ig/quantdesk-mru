@@ -29,7 +29,7 @@ function Benchmark({ready,openExam}:{ready:Ready,openExam:Props['openExam']}){
  const [detail,setDetail]=useState(false)
  return <section className="masterHero">
  <div className="mTop"><div className="mSummary">
- <div className="mDial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="51" stroke="#ffffff20"/><circle cx="60" cy="60" r="51" pathLength="100" stroke="#72efbd" strokeDasharray={(display||0)+' 100'} transform="rotate(-90 60 60)"/><path stroke="#ffe5ab" strokeWidth="3" d="M60 1v16" transform="rotate(306 60 60)"/></svg><div><strong>{display===null?'—':round(display)}</strong><span>out of 100</span></div></div>
+ <div className="mDial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="51" stroke="var(--on-ink-line)"/><circle cx="60" cy="60" r="51" pathLength="100" stroke="var(--accent-on-ink)" strokeDasharray={(display||0)+' 100'} transform="rotate(-90 60 60)"/><path stroke="var(--warn-on-ink)" strokeWidth="3" d="M60 1v16" transform="rotate(306 60 60)"/></svg><div><strong>{display===null?'—':round(display)}</strong><span>out of 100</span></div></div>
  <div><b>Tier 1 interview readiness</b><h2>{headline}</h2>
  <p>{display===null?'Your first timed mock sets the readiness score.':!left?'First attempts in Weeks 29–32':('Average of your latest '+ready.recent.length+' first attempt'+(ready.recent.length===1?'':'s'))}</p>
  <div className="mTools">{next!==0&&<button onClick={()=>openExam(next)}><ClipboardCheck size={16}/>Open Week {next}</button>}<button className="criteria" aria-expanded={detail} onClick={()=>setDetail(!detail)}>Criteria <ChevronDown size={15}/></button></div>

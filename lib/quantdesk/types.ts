@@ -57,11 +57,11 @@ export type QuantDeskState = {
   /** ISO timestamp of the last write. */
   updatedAt: string;
   /**
-   * The v1 Process Tracker workspace, kept verbatim. The server copy behind
-   * /api/desk is authoritative; this is a local mirror for backup and offline use.
+   * The v1 Process Tracker workspace, kept verbatim. This browser holds the only
+   * copy, so exports are the backup.
    */
   desk: Desk | null;
-  /** Server version the mirror was taken from. 0 when it did not come from the server. */
+  /** Increases with every workspace save, so two open tabs cannot overwrite each other. */
   deskVersion: number;
   /** null until onboarding is complete. */
   profile: UserQuantProfile | null;

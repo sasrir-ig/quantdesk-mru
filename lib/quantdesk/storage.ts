@@ -134,8 +134,18 @@ export function updateState(patch: (s: QuantDeskState) => Partial<Omit<QuantDesk
   }
 }
 
-/** Migrates the v1 workspace on first call, then keeps the mirror current. */
-export const mirrorDesk = (desk: Desk, deskVersion: number) => updateState(() => ({ desk, deskVersion }));
+export type DeskSaveResult = SaveResult & { version: number };
+
+/** Saves the workspace unless another tab has saved since `expected` was read. */
+export function saveDesk(desk: Desk, expected: number): DeskSaveResult {
+  const { state, warning } = loadState();
+  // With no stored workspace there is nothing to protect, so the open copy is saved again.
+  if (state.desk && state.deskVersion !== expected)
+    return { ok: false, version: expected, warning: "This workspace changed in another tab. Reload before editing." };
+  const version = expected + 1;
+  const result = updateState(() => ({ desk, deskVersion: version }));
+  return { ...result, warning: result.warning ?? warning, version: result.ok ? version : expected };
+}
 
 export const saveProfile = (profile: UserQuantProfile) => updateState(() => ({ profile: parseProfile(profile) }));
 

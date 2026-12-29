@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { curriculum, modulesIn, nextModule } from "../lib/quantdesk/curriculum.ts";
 import {
-  CORRUPT_PREFIX, STATE_KEY, exportState, loadState, mirrorDesk, parseImport, saveModuleProgress, saveProfile,
+  CORRUPT_PREFIX, STATE_KEY, exportState, loadState, saveDesk, parseImport, saveModuleProgress, saveProfile,
 } from "../lib/quantdesk/storage.ts";
 
 // Like the browser, stored keys are own enumerable properties and a failed write changes nothing.
@@ -36,7 +36,7 @@ beforeEach(() => { globalThis.localStorage = fakeStorage(); });
 
 test("migrates the v1 workspace verbatim and leaves other keys alone", () => {
   localStorage.setItem("qd-current-practice-v1", "draft");
-  assert.equal(mirrorDesk(desk, 19).ok, true);
+  assert.equal(saveDesk(desk, 18).ok, true);
   const { state } = loadState();
   assert.deepEqual(state.desk, desk);
   assert.equal(state.deskVersion, 19);
@@ -47,7 +47,7 @@ test("workspace, profile and progress updates do not overwrite each other", () =
   saveProfile(profile);
   saveModuleProgress("s0-python", { status: "in-progress", checked: ["assert"] });
   saveModuleProgress("s0-python", { notes: "ok" });
-  mirrorDesk(desk, 2);
+  saveDesk(desk, 2);
   const { state } = loadState();
   assert.deepEqual(state.profile, profile);
   assert.deepEqual(state.curriculum["s0-python"].checked, ["assert"]);
@@ -75,7 +75,7 @@ test("export and import round trip, including older exports", () => {
 });
 
 test("import rejects unusable files without touching storage", () => {
-  mirrorDesk(desk, 1);
+  saveDesk(desk, 1);
   const before = localStorage.getItem(STATE_KEY);
   const bad = ["{", "[]", "{}", '{"schemaVersion":3}', JSON.stringify({ ...desk, rows: [{ id: "x" }] }),
     JSON.stringify({ ...desk, rows: [{ ...desk.rows[0], date: "soon" }] })];
@@ -85,17 +85,29 @@ test("import rejects unusable files without touching storage", () => {
 
 test("corrupt data is set aside before anything is written", () => {
   localStorage.setItem(STATE_KEY, "{broken");
-  const result = mirrorDesk(desk, 1);
+  const result = saveDesk(desk, 1);
   assert.equal(result.ok, true);
   assert.ok(result.warning);
   const key = Object.keys(localStorage).find((k) => k.startsWith(CORRUPT_PREFIX));
   assert.equal(localStorage.getItem(key), "{broken");
 });
 
+test("a stale tab cannot overwrite newer work, but a cleared store is refilled", () => {
+  assert.equal(saveDesk(desk, 0).version, 1);
+  assert.equal(saveDesk({ ...desk, futureField: "newer" }, 1).version, 2);
+  const stale = saveDesk(desk, 1);
+  assert.equal(stale.ok, false);
+  assert.match(stale.warning, /another tab/);
+  assert.equal(loadState().state.desk.futureField, "newer");
+  localStorage.removeItem(STATE_KEY);
+  assert.equal(saveDesk(desk, 2).ok, true);
+  assert.deepEqual(loadState().state.desk, desk);
+});
+
 test("data from a newer version is never overwritten", () => {
   const raw = '{"schemaVersion":3,"new":true}';
   localStorage.setItem(STATE_KEY, raw);
-  assert.equal(mirrorDesk(desk, 1).ok, false);
+  assert.equal(saveDesk(desk, 1).ok, false);
   assert.equal(localStorage.getItem(STATE_KEY), raw);
 });
 
@@ -103,7 +115,7 @@ test("full storage evicts only cached prices, and a failed save keeps the old st
   globalThis.localStorage = fakeStorage(2000);
   localStorage.setItem("qd-current-practice-v1", "draft");
   localStorage.setItem("quantdesk-bars-AAPL", "x".repeat(1900));
-  assert.equal(mirrorDesk(desk, 1).ok, true);
+  assert.equal(saveDesk(desk, 1).ok, true);
   assert.equal(localStorage.getItem("quantdesk-bars-AAPL"), null);
   assert.equal(localStorage.getItem("qd-current-practice-v1"), "draft");
   const before = localStorage.getItem(STATE_KEY);

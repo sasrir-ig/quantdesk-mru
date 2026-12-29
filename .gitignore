@@ -35,6 +35,10 @@ yarn-error.log*
 /.wrangler/
 /.sites-runtime/
 
+# Hosting
+/.vercel/
+/.netlify/
+
 # Workspace scaffolding and publication archives
 /.agents/
 /.codex/

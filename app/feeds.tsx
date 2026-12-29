@@ -4,21 +4,25 @@ import {groups,display,isIndia,isCrypto,rate,symbolOK,type Bar,type Quote} from 
 import './markets.css'
 const backup=['RELIANCE.NS','INFY.NS','TCS.NS','HDFCBANK.NS','^NSEI','MSFT','AAPL','NVDA','TSLA','BTC-USD','ETH-USD','SOL-USD']
 const readable=(n:number)=>new Date(n).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Kolkata'})+' IST'
+type Loaded={symbol:string,bars:Bar[],source:string,updated:number,quote?:Quote,bad?:boolean,missing?:boolean}
 export function useFeed(symbol:string){
  const [rev,reload]=useState(0)
- const [data,set]=useState<{symbol:string,bars:Bar[],source:string,updated:number,quote?:Quote,bad?:boolean,missing?:boolean}>({symbol:'',bars:[],source:'',updated:0})
- const [now,tick]=useState(Date.now())
+ const [data,store]=useState<Loaded>({symbol:'',bars:[],source:'',updated:0})
+ const [now,tick]=useState(()=>Date.now())
  useEffect(()=>{
  if(!symbol)return
  const controller=new AbortController(),{signal}=controller
  let inQuote=false,inHistory=false
  const key='quantdesk-bars-'+symbol
- const empty={symbol,bars:[] as Bar[],source:'',updated:0}
- set(d=>d.symbol===symbol?{...d,bad:false,missing:false}:empty)
- try{
+ // Updates for a new symbol start from an empty record, never the previous symbol's.
+ const set=(f:(d:Loaded)=>Loaded)=>store(d=>f(d.symbol===symbol?d:{symbol,bars:[],source:'',updated:0}))
+ async function restore(){try{
+ await Promise.resolve()
+ if(signal.aborted)return
  const prior=JSON.parse(localStorage.getItem(key)||'null')
  if(prior?.bars?.length)set(d=>d.updated?d:{...d,...prior,source:'Saved history'})
- }catch{}
+ }catch{}}
+ void restore()
  if(backup.includes(symbol))fetch('/markets/'+symbol.replace('^','')+'.json',{signal}).then(r=>r.json()).then(bars=>{if(!signal.aborted&&Array.isArray(bars))set(d=>d.bars.length?d:{...d,bars,source:'Bundled Yahoo Finance snapshot'})}).catch(()=>{})
  async function load(history:boolean){
  if(signal.aborted||document.hidden||(history?inHistory:inQuote))return
@@ -52,7 +56,7 @@ export function useFeed(symbol:string){
  const closed=!!quote&&!isCrypto(symbol)&&(now<quote.start||now>quote.end)
  const eligible=(!isCrypto(symbol)||quote?.source==='Coinbase')&&!!quote&&!closed&&!data.bad&&age>=-60000&&age<=120000
  const status=!quote?(data.bad?'Quote unavailable':'Checking quote…'):closed?'Outside session':data.bad?'Update failed':isCrypto(symbol)&&quote.source!=='Coinbase'?'Indicative only':!eligible?'Delayed or stale':'Recent quote'
- return {bars,quote,eligible,status,symbol,source:data.source,updated:data.updated,missing:data.missing,refresh:()=>reload(x=>x+1)}
+ return {bars,quote,eligible,status,symbol,source:data.source,updated:data.updated,missing:data.missing,refresh:()=>{store(d=>({...d,bad:false,missing:false}));reload(x=>x+1)}}
 }
 export type Feed=ReturnType<typeof useFeed>
 export function Picker({symbol,pick}:{symbol:string,pick:(s:string)=>void}){
@@ -76,7 +80,7 @@ export function Tape({feed:f}:{feed:Feed}){
  return <div className="tape">
  <div className="courseLine"><strong>{display(symbol)} · {q?(symbol==='^NSEI'?'':q.currency+' ')+rate(q.price):'—'}</strong><span className={'tag '+(f.eligible?'mint':'orange')}>{f.status}</span></div>
  <small>{q?q.source+' · '+readable(q.stamp):'No price assumed'} · Quotes checked every 30s. Exchange delays may apply.</small>
- {p.length>1&&<><svg viewBox="0 0 600 86" role="img" aria-label="Recent daily closes" preserveAspectRatio="none"><polyline points={p.map((v,j)=>[j*600/(p.length-1),78-70*(v-lo)/(hi-lo||1)].join(',')).join(' ')} fill="none" stroke="#00795a" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg><div className="courseLine"><small>{data[0][0]}</small><small>{data.at(-1)![0]} · Close {rate(p.at(-1)!)}</small></div></>}
+ {p.length>1&&<><svg viewBox="0 0 600 86" role="img" aria-label="Recent daily closes" preserveAspectRatio="none"><polyline points={p.map((v,j)=>[j*600/(p.length-1),78-70*(v-lo)/(hi-lo||1)].join(',')).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg><div className="courseLine"><small>{data[0][0]}</small><small>{data.at(-1)![0]} · Close {rate(p.at(-1)!)}</small></div></>}
  <div className="courseLine"><small>{bars.length?f.source+' · '+bars.length+' daily bars · '+bars[0][0]+' to '+bars.at(-1)![0]:f.missing?'No history for this ticker. Try another symbol.':'Loading daily bars…'}</small><button className="link" onClick={f.refresh}>Refresh</button></div>
  <small>{f.missing&&bars.length?'Refresh failed. Showing saved data. ':''}{f.updated?'History checked '+readable(f.updated):'Waiting for fresh history.'} Refreshes on open and every 15 min while visible.</small>
  </div>

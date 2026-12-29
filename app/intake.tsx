@@ -25,8 +25,8 @@ const problems:Record<Key,(d:Draft)=>string>={
 }
 const complete=(d:Draft):d is UserQuantProfile=>fields.flat().every(k=>!problems[k](d))
 
-type Props={profile:UserQuantProfile|null,hours:number,progress:CurriculumProgress,evidence:Evidence,save:(p:UserQuantProfile)=>Promise<string>,skip:()=>void,close:()=>void}
-export function QuantIntakeWizard({profile,hours,progress,evidence,save,skip,close}:Props){
+type Props={profile:UserQuantProfile|null,hours:number,progress:CurriculumProgress,evidence:Evidence,save:(p:UserQuantProfile)=>Promise<string>,skip:()=>void,close:()=>void,restore:()=>void}
+export function QuantIntakeWizard({profile,hours,progress,evidence,save,skip,close,restore}:Props){
  const ref=useRef<HTMLDialogElement>(null),heading=useRef<HTMLHeadingElement>(null)
  const [d,set]=useState<Draft>(profile||{weeklyHours:hours,preferredAssets:[]})
  const [step,go]=useState(0),[shown,show]=useState(false),[busy,lock]=useState(false),[error,fail]=useState('')
@@ -52,7 +52,7 @@ export function QuantIntakeWizard({profile,hours,progress,evidence,save,skip,clo
  <div className="intakeSteps">{steps.map((s,i)=><button type="button" key={s} aria-label={'Step '+(i+1)+': '+s} aria-current={i===step?'step':undefined} disabled={i>step&&!complete(d)} className={i<=step?'on':''} onClick={()=>move(i)}/>)}</div>
  <h2 id="intake-title" ref={heading} tabIndex={-1}>{steps[step]}</h2>
  <form onSubmit={submit} noValidate>
- {step===0&&<>{single('background','What is your background?',backgrounds,labels.background)}{single('goal','What are you working towards?',goals,labels.goal)}</>}
+ {step===0&&<>{single('background','What is your background?',backgrounds,labels.background)}{single('goal','What are you working towards?',goals,labels.goal)}{!profile&&<p>Already have a QuantDesk backup? <button type="button" className="link inline" onClick={restore}>Import it</button></p>}</>}
  {step===1&&<><label>Hours you can study each week<input type="number" name="weeklyHours" min={0.5} max={15} step={0.5} value={d.weeklyHours??''} onChange={e=>change({weeklyHours:e.target.value===''?undefined:Number(e.target.value)})}/><small>This also sets the weekly target in your planner, up to 15 hours.</small></label>{hint('weeklyHours')}
  <fieldset><legend>Which markets interest you?</legend><div className="picks">{assetClasses.map((v,i)=><label className="pick" key={v}><input type="checkbox" name={i?undefined:'preferredAssets'} checked={!!d.preferredAssets?.includes(v)} onChange={e=>change({preferredAssets:e.target.checked?[...d.preferredAssets||[],v]:d.preferredAssets?.filter(x=>x!==v)})}/>{labels.asset[v]}</label>)}</div><small>Your first choice becomes your practice market.</small>{hint('preferredAssets')}</fieldset></>}
  {step===2&&comfort.map(([k,name,about])=><fieldset key={k}><legend>{name} <small>{about}</small></legend><div className="scale">{([1,2,3,4,5] as Comfort[]).map(n=><label className="pick" key={n}><input type="radio" name={k} aria-label={n+', '+scale[n-1]} checked={d[k]===n} onChange={()=>change({[k]:n})}/>{n}</label>)}</div><small>{d[k]?scale[d[k]-1]:'1 is new to this. 5 is working unaided.'}</small>{hint(k)}</fieldset>)}
