@@ -66,7 +66,7 @@ export const diagnosticMinutes=45
 
 // Vary the inputs on each visit. Each exercise has an independent check.
 type Exercise=(n:number)=>[string,string]
-const drills:Exercise[][]=[
+export const drills:Exercise[][]=[
  [
  n=>['Solve 2x + y = '+(3*n+1)+' and x − y = 2. Verify in both equations.', 'x = '+(n+1)+', y = '+(n-1)],
  n=>['Minimise x² − '+(2*n)+'x + '+(n*n+2)+' by completing the square, then check with derivatives.', 'Minimum 2 at x = '+n],
@@ -106,7 +106,7 @@ const drills:Exercise[][]=[
  ]
 ]
 let source:Map<string,Item>|undefined
-function available(t:Item,today:string){
+export function available(t:Item,today:string){
  if(t.kind!=='Task'||!t.id.startsWith('plan-w')||t.done||t.edited||t.date<today||t.exam||t.funded||t.focus||t.donated)return 0
  if(!source)source=new Map(installPlan(seed('2026-12-29')).rows.map(r=>[r.id,r]))
  const base=source.get(t.id)

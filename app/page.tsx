@@ -1,6 +1,8 @@
 'use client'
 import {useState,useEffect,useRef,ReactNode} from 'react'
 import {adapt,hardLimit} from './adaptive'
+import {recover} from './recovery'
+import {Recovery} from './recovery-view'
 import {PlanFeedback} from './focus'
 import {bookMonths} from './diagnostic-data'
 import Diagnostic,{IntroLink,WeekAdjust} from './diagnostic'
@@ -50,7 +52,7 @@ export default function Page(){
  if(!r.ok)throw Error()
  const state=await r.json() as {version:number,data:Desk|null};if(!active)return
  const d=dateString();version.current=state.version;setToday(d)
- const next=bookMonths(adapt(assessSetup(installPlan(state.data||seed('2026-12-29'))),d),d)
+ const next=recover(bookMonths(adapt(assessSetup(installPlan(state.data||seed('2026-12-29'))),d),d),d)
  if(next===state.data)setDesk(next)
  else await commit(next,'',true)
  }catch{setLoading('Could not load your workspace.')}})()
@@ -61,6 +63,7 @@ export default function Page(){
  useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),2200);return ()=>clearTimeout(t)}},[notice])
  async function commit(data:Desk,msg='',initial=false){
  if(busy.current)return
+ data=recover(data,dateString())
  if(!initial&&desk){
  const sums=(data:Desk)=>{const map=new globalThis.Map<number,number>();for(const x of data.rows)if(x.kind==='Task'){
  const i=weekNumber(x.date);map.set(i,(map.get(i)||0)+Number(x.minutes))}return map}
@@ -76,6 +79,11 @@ export default function Page(){
  version.current=(await r.json() as {version:number}).version;setDesk(data);if(!initial){show(null);setNotice(msg)};return true
  }catch(e:any){setErr(e.message);if(initial)setLoading('Could not start your workspace.')}finally{busy.current=false;setSaving(false)}
  }
+ useEffect(()=>{
+ if(!desk?.recoveryKey||!today||saving)return
+ const next=recover(desk,today)
+ if(next!==desk)void commit(next,'Recovery schedule updated')
+ },[today])
  if(!desk)return <div className="loading"><img src="/favicon.svg" alt=""/>QuantDesk{loading==='Sign in'?<a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a>:<><p>{loading}</p>{!loading.includes('…')&&<button onClick={()=>location.reload()}>Retry</button>}</>}</div>
  const {rows,settings}=desk
  const all=(kind:string)=>rows.filter(x=>x.kind===kind)
@@ -133,7 +141,7 @@ export default function Page(){
  function resource(x:Item){return x.url&&x.source?<a className="source" href={x.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>{x.source}</a>:null}
  function task(x:Item){if(x.diagnostic)return <div key={x.id} className="testTask"><ClipboardList/><button className="topic" onClick={()=>go(12)}>{x.title} · {x.done?'View results':x.date>today?'View schedule':weekNumber(x.date)<weekNumber(today)?'Check status':'Reassess'}</button><small>{x.done?<Check size={15}/>:<Clock3 size={15}/>}{dur(x.minutes)}</small></div>
  if(x.exam)return <div key={x.id} className="testTask"><ClipboardCheck/><div><button className="topic" onClick={()=>openExam(x.exam)}>{x.title}</button>{examLink(x.exam)}</div><small>{x.done?<Check size={15}/>:<Clock3 size={14}/>}{dur(x.minutes)}</small></div>
- if((page===3&&x.activity)||x.focus)return <div className={'session '+(x.focus?'personal ':'')+(x.done?'complete':'')} key={x.id}>{check(x)}<div><button className="topic" onClick={()=>show(x)}>{x.title}</button><div className="sessionMeta"><span className={x.activity==='Milestone'?'green':''}>{x.activity}</span>{resource(x)}{x.focus&&<span>Week {x.focus} result</span>}{x.donated&&<span>Reduced from {dur(x.donated.minutes)} · Diagnostic</span>}{x.funded&&<span>Reduced from {dur(x.funded.minutes)}</span>}{linked(x)}</div></div><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></div>
+ if((page===3&&x.activity)||x.focus)return <div className={'session '+(x.focus?'personal ':'')+(x.done?'complete':'')} key={x.id}>{check(x)}<div><button className="topic" onClick={()=>show(x)}>{x.title}</button><div className="sessionMeta"><span className={x.activity==='Milestone'?'green':''}>{x.activity}</span>{resource(x)}{x.focus&&<span>Week {x.focus} result</span>}{x.loan&&<span>Time shared with recovery</span>}{x.donated&&<span>Reduced from {dur(x.donated.minutes)} · Diagnostic</span>}{x.funded&&<span>Reduced from {dur(x.funded.minutes)}</span>}{linked(x)}</div></div><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></div>
  return <div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="taskbody" onClick={()=>show(x)}><span>{x.title}</span><Tag area={x.area}/><small><Clock3 size={14}/>{dur(x.minutes)}</small></button></div>}
  function stat(icon:LucideIcon,label:string,value:any,suffix:string,p:number,color:string){
  const Icon=icon;return <button className="card metric" onClick={()=>go(p)}><span className={'tile '+color}><Icon/></span><span><span className="muted">{label}</span><strong>{value}<small>{suffix}</small></strong></span></button>}
@@ -157,9 +165,9 @@ export default function Page(){
  <section className="card"><div className="row"><h2>{settings.name} roadmap</h2><strong>{milestones.filter(done).length} / {milestones.length} complete</strong></div><Progress n={milestones.filter(done).length} tot={milestones.length}/><p>Follow the suggested pace or adjust it around exams. Complete the milestones in a phase to advance.</p></section>
  {phases.map(([title,sub,time],i)=>{const list=milestones.filter(x=>x.phase===i);return <section key={title} className={'card phase '+(phase===i?'current':'')}><div className="row"><span className="kicker">Phase {i+1} · {time}</span><small>{list.filter(done).length} / {list.length} complete</small></div><h2>{title}</h2><p>{sub}</p>
  {list.map(x=><div key={x.id} className={'task '+(x.done?'complete':'')}>{check(x)}<button className="described" onClick={()=>show(x)}><strong>{x.title}</strong><p>{x.notes}</p></button><button className="icon border" title="Plan as task" aria-label={'Plan '+x.title} onClick={()=>create('Task',{title:x.title,notes:x.notes,area:x.area})}><CalendarDays/></button></div>)}
- <div className="weekGrid">{weeks.slice(i*8,i*8+8).map(([v],j)=>{const n=i*8+j;const sessions=tasks.filter(t=>weekNumber(t.date)===n);return <button key={n} onClick={()=>jump(n)}><small>Week {n+1} · {fmt(weekStart(n))}</small><strong>{v}</strong><Progress n={sessions.filter(done).length} tot={sessions.length}/><small>{sessions.filter(done).length} / {sessions.length} tasks</small>{sessions.filter(s=>s.baselineRole==='practice').map(s=><small className="dWeek" key={s.id}>{s.title}</small>)}</button>})}</div>
+ <div className="weekGrid">{weeks.slice(i*8,i*8+8).map(([v],j)=>{const n=i*8+j;const sessions=tasks.filter(t=>weekNumber(t.date)===n);return <button key={n} onClick={()=>jump(n)}><small>Week {n+1} · {fmt(weekStart(n))}</small><strong>{v}</strong><Progress n={sessions.filter(done).length} tot={sessions.length}/><small>{sessions.filter(done).length} / {sessions.length} tasks</small>{sessions.some(t=>t.recovery)&&<small className="dWeek">Recovery · {dur(sum(sessions.filter(t=>t.recovery)))}</small>}{sessions.filter(s=>s.baselineRole==='practice').map(s=><small className="dWeek" key={s.id}>{s.title}</small>)}</button>})}</div>
  <button className="link" onClick={()=>create('Milestone',{phase:i})}><Plus/>Add milestone</button></section>})}</>}
- const repeat=tasks.filter(x=>!x.exam&&!x.focus&&!x.funded&&!x.diagnostic&&!x.baselineRole&&!x.donated&&weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
+ const repeat=tasks.filter(x=>!x.exam&&!x.focus&&!x.funded&&!x.diagnostic&&!x.recovery&&!x.loan&&!x.baselineRole&&!x.donated&&weekDays.includes(add(x.date,7))&&!weekly.some(y=>y.date===add(x.date,7)&&y.title===x.title&&y.area===x.area))
  function duplicateWeek(){
  const copies=repeat.map(x=>({...x,id:crypto.randomUUID(),date:add(x.date,7),done:false}))
  commit({...desk!,rows:rows.concat(copies)},copies.length+' tasks copied')
@@ -173,6 +181,7 @@ export default function Page(){
  {lesson?<><p>{projectFor(selected+1)[2]} · {lesson[5].slice(2).split('|')[0]}</p><button className="link" onClick={()=>{const p=all('Project').find(x=>x.title===projectFor(selected+1)[2]);if(p)show(p);else go(5)}}><FolderKanban size={16}/>Project milestones</button></>:<><p>{selected>=32?'Continue with practice based on your assessments.':'4 Jan – 15 Aug 2027 · 15 hours per week'}</p><button className="link" onClick={()=>jump(0)}><CalendarDays size={16}/>Open Week 1</button></>}
  {lesson&&examLink(selected+1)}</section>
  <section className="card">{plannerNav()}<Progress n={sum(weekly.filter(done))} tot={settings.hours*60}/><div className="row"><p>{dur(sum(weekly.filter(done)))} logged of {settings.hours}h target</p><small>{dur(sum(weekly))} planned</small></div>{sum(weekly)>settings.hours*60&&<p className="over">Over your weekly target by {dur(sum(weekly)-settings.hours*60)}.</p>}{repeat.length>0&&sum(weekly)<settings.hours*60&&<button className="link repeat" onClick={()=>show({id:'',title:'Copy tasks',kind:'Copy'})}><Copy size={16}/>Copy from previous week</button>}</section>
+ <Recovery desk={desk!} jump={jump} today={today} index={selected} edit={show}/>
  <WeekAdjust tasks={weekly} open={()=>go(12)}/>
  <PlanFeedback tasks={tasks} index={selected} attempts={attempts} jump={jump} open={openExam} edit={show}/>
  {weekDays.map(d=><section key={d} className={'card day '+(today===d?'current':'')}><div className="row"><h2>{fmt(d,{weekday:'long',day:'numeric',month:'short'})}{today===d?' · Today':''}</h2><div className="cluster"><small>{dur(sum(on(d).filter(done)))} / {dur(sum(on(d)))}</small><button className="icon border" aria-label={'Add task for '+d} onClick={()=>create('Task',{date:d})}><Plus/></button></div></div>{on(d).map(task)}</section>)}</>}
@@ -253,6 +262,7 @@ export default function Page(){
  {quick&&<><div className="clickaway" onClick={()=>setQuick(false)}/><div className="dropdown">{kinds.map(k=>{const Icon=nav.find(n=>n[2]===k)![1];return <button key={k} onClick={()=>create(k)}><Icon/>{k}</button>})}</div></>}</div></header>
  {page!==0&&<p className="mobileOnly">{subtitle}</p>}
  {([1,11,10].includes(page)||(!desk.baseline&&[0,3].includes(page))||(page===0&&desk.rows.some(t=>t.monthly&&!t.done&&t.date<=today&&t.monthly>(desk.monthlies?.at(-1)?.round||0))))&&<IntroLink desk={desk} open={()=>go(12)}/>}
+ {[0,1,10].includes(page)&&<Recovery desk={desk} jump={jump} today={today} compact/>}
  {page===12?<Diagnostic key={desk.monthlies?.length||0} desk={desk} go={go} today={today} jump={jump} save={commit} saving={saving}/>:page===0?overview():page===1?<><div className="row toolbar"><h2>Learning path</h2><button className="soft" onClick={()=>create('Milestone')}><Plus/>Add milestone</button></div>{roadmap()}</>:page===3?planner():page===11?<Mastery initialReport={new URLSearchParams(location.search).has('report')} diagnostic={()=>go(12)} desk={desk} today={today} baseline={desk.monthlies?.at(-1)||desk.baseline} rows={rows} attempts={attempts} openExam={openExam} jump={jump}/>:page===10?<Exams initialResult={resultId} mastery={()=>go(11)} key={examWeek} initial={examWeek} rows={rows} attempts={attempts} save={saveExam} saving={saving} jump={jump}/>:page===9?<section className="card settings"><h2>Workspace</h2>{editor({kind:'Settings',title:'',id:'',...settings})}<hr/><div className="row"><div><h3>Export workspace</h3><p>Download all records as JSON.</p></div><button onClick={download} className="border"><Download/>Export</button></div></section>:records()}
  </main>
  {modal?<Modal key={modal.kind} close={()=>show(null)} title={modal.kind==='Copy'?'Copy previous week':modal.kind==='Search'?'Search workspace':modal.kind==='Recall'?'Revision':(modal.id?'Edit ':'Add ')+modal.kind.toLowerCase()}>

@@ -1,4 +1,5 @@
 'use client'
+import {Recovery} from './recovery-view'
 import {useState} from 'react'
 import {CalendarDays,ChartNoAxesCombined,ClipboardCheck} from 'lucide-react'
 import {fmt,type Desk} from './model'
@@ -54,6 +55,7 @@ export default function Report({desk,results,today,diagnostic,jump,openExam}:Pro
  <p>{data.filter(x=>x.delta>0).length} subjects improved · {data.filter(x=>x.delta===0).length} unchanged · {data.filter(x=>x.delta<0).length} declined</p></>}
  <button className="soft" onClick={diagnostic}><CalendarDays size={16}/>{!base?'Start diagnostic':active?'Open reassessment':due?'Next check · '+fmt(due):'Diagnostic results'}</button>
  </section>
+ {!period&&<Recovery desk={desk} today={today} jump={jump}/>}
  {!!selected&&<section className="card"><h2>Persistent weak areas · {flags.length}</h2>
  <p>A flag means two or more consecutive checks at 0–1 out of 3, or the same skill missed twice in a row. Checks include your baseline.</p>
  {!flags.length&&<p>No recurring gaps detected in this period.</p>}
