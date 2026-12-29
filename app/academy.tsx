@@ -25,11 +25,16 @@ export function advanced(d:Desk,i:number){
  })
  return {...d,rows}
 }
-type Props={desk:Desk,i:number,start:number,go:(i:number,tab?:number)=>void,jump:(i:number)=>void,exam:(n:number)=>void,save:(d:Desk,msg:string)=>Promise<boolean|undefined>,saving:boolean,today:string}
-export default function Academy({desk,i,start,go,jump,exam,save,saving,today}:Props){
+type Props={instrument:string,paper:(symbol:string)=>void,desk:Desk,i:number,start:number,go:(i:number,tab?:number)=>void,jump:(i:number)=>void,exam:(n:number)=>void,save:(d:Desk,msg:string)=>Promise<boolean|undefined>,saving:boolean,today:string}
+export default function Academy({instrument,paper,desk,i,start,go,jump,exam,save,saving,today}:Props){
  const c=chapter(i),record=desk.study?.[i]
  const [tab,show]=useState(start),[search,filter]=useState('')
- const [book,edit]=useState<Notebook>(record||{code:(i>=32&&i%4?desk.study?.[i-1]?.code:undefined)||c.code,notes:'',practice:'',passed:false,done:false})
+ const initial=record||{code:(i>=32&&i%4?desk.study?.[i-1]?.code:undefined)||c.code,notes:'',practice:'',passed:false,done:false}
+ const [book,edit]=useState<Notebook>(()=>{
+ if(!instrument)return initial
+ const v=initial.research||defaultResearch
+ return {...initial,research:{...v,config:{...v.config,market:true,symbol:instrument,from:'2000-01-03',latest:true}}}
+ })
  const [answer,type]=useState(''),[feedback,mark]=useState('')
  const [timer,time]=useState(0),[now,tick]=useState(0)
  useEffect(()=>{if(!timer)return;const t=setInterval(()=>tick(Date.now()),1000);return ()=>clearInterval(t)},[timer])
@@ -51,7 +56,7 @@ export default function Academy({desk,i,start,go,jump,exam,save,saving,today}:Pr
  <div className="ruler">{titles.map((t,j)=><i title={t} key={j} className={i===j?'current':desk.study?.[j]?.done?'complete':''}/>)}</div>
  <div className="courseLine"><button disabled={!i} onClick={()=>move(()=>go(i-1))}><ChevronLeft size={16}/> Previous</button><button onClick={()=>move(()=>jump(i))}>{dur(total)} planned · View week</button><button disabled={i===95} onClick={()=>move(()=>go(i+1))}>Next <ChevronRight size={16}/></button></div></section>
  <div className="courseNav">{choices.map((t,j)=><button key={t} aria-pressed={tab===j} onClick={()=>setTab(j)}>{t}</button>)}</div>
- {tab===5&&<section className="card"><Research value={book.research||defaultResearch} change={research=>update({research})}/></section>}
+ {tab===5&&<section className="card"><Research value={book.research||defaultResearch} change={research=>update({research})}/><button className="soft" onClick={()=>move(()=>paper(book.research?.config.market?book.research.config.symbol:''))}>Open paper trading</button></section>}
  {tab===0&&<section className="card">
  <span className="kicker">01 / Understand</span>
  {i===0&&<div className="worked"><strong>Your first 15 hours</strong><p>Start with this lesson. Run the code, change one input and predict what will happen. Use Practice for Thursday’s coding blocks, Project on Saturday and your weekly assessment on Sunday. Check off the corresponding planner blocks once. External reading is optional.</p><p>Quant traders use maths, code and market knowledge to price uncertainty and manage risk. We start with simulated positions and keep money out of the exercises.</p></div>}

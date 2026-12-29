@@ -2,7 +2,9 @@
 import {useRef,useState,useEffect} from 'react'
 import {scienceAssets,initialMarket,programs,instruments,type Config} from './science'
 import './research.css'
-const invalid=(c:Config)=>!c.from||!c.to||c.from>c.to||c.from<'2000-01-03'||c.to>'2026-12-24'||c.fee<0||c.fee>10000
+import {useFeed,Picker,Tape} from './feeds'
+import {csvFor} from './market'
+const invalid=(c:Config)=>!c.from||!c.to||c.from>c.to||c.from<'2000-01-03'||(!c.market&&c.to>'2026-12-24')||c.fee<0||c.fee>10000
 const frame=`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'"><script>
 onmessage=e=>{
  if(e.source!==parent)return
@@ -24,12 +26,12 @@ function Plot({points}:{points:Points}){
  <svg viewBox="0 0 620 195" role="img" aria-label="Historical growth of strategy in green and spot in orange">{[0,1,2,3,4].map(k=><g key={k}><text x={0} y={20+k*41} fontSize="14" fill="#485e54">{(hi-(hi-lo)*k/4).toFixed(2)}</text><path d={'M52 '+(15+k*41)+'h560'} stroke="#d6e0dc"/></g>)}<polyline points={line(2)} stroke="#b86615" fill="none" strokeWidth="2"/><polyline points={line(1)} stroke="#007b5a" fill="none" strokeWidth="2.5"/></svg>
  <div className="courseLine"><small>{points[0][0]}</small><b style={{color:'#007b5a'}}>Strategy</b><b style={{color:'#a45709'}}>Spot</b><small>{points.at(-1)![0]}</small></div></div>
 }
-export function Science({code,config=initialMarket,label='Run Python'}:{code:string,config?:Config,label?:string}){
+export function Science({code,config=initialMarket,label='Run Python',historyCsv}:{historyCsv?:string,code:string,config?:Config,label?:string}){
  const [busy,lock]=useState(false),[out,set]=useState(''),[curve,plot]=useState<Points>([])
  const host=useRef<HTMLDivElement>(null),stop=useRef(()=>{}),serial=useRef(0)
  useEffect(()=>()=>{serial.current++;stop.current()},[])
  const [snapshot,remember]=useState('')
- const signature=JSON.stringify([code,config])
+ const signature=JSON.stringify([code,config,historyCsv?.length,historyCsv?.slice(-200)])
  async function run(){
  const id=++serial.current
  remember(signature);lock(true);plot([]);set('Loading Python, NumPy and pandas…')
@@ -49,11 +51,11 @@ export function Science({code,config=initialMarket,label='Run Python'}:{code:str
  const timer=setTimeout(()=>finish('Time limit reached after 60 seconds. Try a smaller sample.'),60000)
  stop.current=()=>{clearTimeout(timer);window.removeEventListener('message',receive);f.remove()}
  window.addEventListener('message',receive)
- f.onload=()=>f.contentWindow?.postMessage({...assets,code,config},'*')
+ f.onload=()=>f.contentWindow?.postMessage({...assets,code,config,historyCsv},'*')
  f.srcdoc=frame;host.current.appendChild(f)
  }catch(e){if(id===serial.current){set('Could not load the runtime. Retry when connected. '+String(e));lock(false)}}
  }
- return <div className="pyLab"><div ref={host}/><div className="courseLine"><button className="primary" disabled={busy||!code.trim()||invalid(config)} onClick={run}>{busy?'Running…':label}</button>
+ return <div className="pyLab"><div ref={host}/><div className="courseLine"><button className="primary" disabled={busy||!!config.market&&!historyCsv||!code.trim()||invalid(config)} onClick={run}>{busy?'Running…':label}</button>
  {busy?<button className="border" onClick={()=>{serial.current++;stop.current();lock(false);set('Stopped.')}}>Stop</button>:<small>Python 3.12 · NumPy 2.0 · pandas 2.2</small>}</div>
  {out&&<>{snapshot!==signature&&<p>Inputs changed. Run again to update results.</p>}<pre role="status">{out}</pre><Plot points={curve}/></>}
  </div>
@@ -62,27 +64,34 @@ export type ResearchBook={config:Config,script:string,template:number}
 export const defaultResearch:ResearchBook={config:initialMarket,template:0,script:programs[0][1]}
 export function Research({value:v,change}:{value:ResearchBook,change:(v:ResearchBook)=>void}){
  const {config:c,script,template}=v
+ const feed=useFeed(c.market?c.symbol:'')
+ const latest=feed.bars.at(-1)?.[0]||new Date().toISOString().slice(0,10)
+ const end=c.market&&c.latest?latest:c.to
+ const market=(symbol:string)=>change({...v,config:{...c,market:true,symbol,from:c.market?c.from:'2000-01-03',latest:!c.market||!!c.latest}})
+ const begin=c.market&&feed.bars.length&&c.from<feed.bars[0][0]?feed.bars[0][0]:c.from
  const [undo,backup]=useState<ResearchBook>()
  const set=(opt:Partial<Config>)=>change({...v,config:{...c,...opt}})
  return <div className="research">
- <div className="courseLine"><h2>Historical FX lab</h2><span className="tag mint">Federal Reserve · H.10</span></div>
- <p>Choose a pair and date range, then run the example or edit the Python below. Each run starts fresh. Your first run loads about 15 MB from this site.</p>
+ <div className="courseLine"><h2>Market research</h2><button className="soft" onClick={()=>c.market?change({...v,config:initialMarket}):market('RELIANCE.NS')}>{c.market?'Use FX snapshot':'Open live markets'}</button></div>
+ {c.market?<><Picker symbol={c.symbol} pick={market}/><Tape feed={feed}/><p>Research uses completed daily bars. The latest quote is separate. Tick “Through latest” to include new bars automatically.</p></>:<p>Federal Reserve · Historical FX snapshot. Choose a currency pair or switch to live markets for stocks, Nifty 50 and crypto.</p>}
  <div className="fxInputs">
- <label>Currency pair<select value={c.symbol} onChange={e=>set({symbol:e.target.value})}>{instruments.map(s=><option key={s} value={s}>{s.slice(0,3)}/{s.slice(3)}</option>)}</select></label>
- <label>From<input type="date" min="2000-01-03" max="2026-12-24" value={c.from} onChange={e=>set({from:e.target.value})}/></label>
- <label>Through<input type="date" min="2000-01-03" max="2026-12-24" value={c.to} onChange={e=>set({to:e.target.value})}/></label>
+ {!c.market&& <label>Currency pair<select value={c.symbol} onChange={e=>set({symbol:e.target.value})}>{instruments.map(s=><option key={s} value={s}>{s.slice(0,3)}/{s.slice(3)}</option>)}</select></label>}
+ <label>From<input type="date" min="2000-01-03" max={c.market?latest:'2026-12-24'} value={begin} onChange={e=>set({from:e.target.value})}/></label>
+ <label>Through<input type="date" min="2000-01-03" max={c.market?latest:'2026-12-24'} disabled={!!(c.market&&c.latest)} value={end} onChange={e=>set({to:e.target.value})}/></label>
  <label>Cost per side (bps)<input type="number" min={0} max={10000} step={0.5} value={c.fee} onChange={e=>set({fee:+e.target.value})}/></label>
  </div>
- {invalid(c)&&<p role="alert">Select dates in order from 3 Jan 2000 to 24 Dec 2026 and a cost from 0 to 10,000 basis points.</p>}
+ {c.market&&<div><label style={{display:'inline-flex',alignItems:'center'}}><input type="checkbox" style={{width:18,minHeight:18}} checked={!!c.latest} onChange={e=>set({latest:e.target.checked,to:end})}/>Through latest</label></div>}
+ {invalid({...c,from:begin,to:end})&&<p role="alert">Select dates in order within the dataset and a cost from 0 to 10,000 basis points.</p>}
  <details><summary>Data, assumptions and Python variables</summary>
- <p>6,764 dates from 3 Jan 2000 to 24 Dec 2026. Rates express the second currency per unit of the first. These are historical reference observations, with no intraday prices or volume. No live feed. Days missing for all pairs are omitted. USD/INR is missing on 26 Jan 2010.</p>
- <p><code>prices</code> is a pandas DataFrame of all four series within your dates. <code>df.Close</code> contains the selected reference rate with missing observations dropped. <code>np</code>, <code>pd</code>, <code>fee_bps</code> and <code>symbol</code> are ready to use. The full snapshot is available as <code>pd.read_csv("h10.csv")</code>. Assign a dated growth series to <code>equity</code> to draw a chart.</p>
+ {c.market?<><p>Historical data comes from Yahoo Finance, with Coinbase as a shorter crypto fallback. Coverage is up to five years. Live snapshots can be delayed. Indices are for simulated exposure only. Confirm the date range above before running.</p>
+ <p><code>df</code> holds Open, High, Low, Close, Volume and AdjClose by trading date. <code>prices</code> has the selected close. <code>pd.read_csv("market.csv")</code> reads all loaded bars. The examples use Close, without dividend reinvestment. Try AdjClose for provider adjustments. Volume can be missing or zero for indices. The correlation example compares OHLC log changes. Crypto history and the Coinbase quote may represent different venues.</p></>:<><p>6,764 dates from 3 Jan 2000 to 24 Dec 2026. Rates express the second currency per unit of the first. These are historical reference observations, with no intraday prices or volume. No live feed. Days missing for all pairs are omitted. USD/INR is missing on 26 Jan 2010.</p>
+ <p><code>prices</code> is a pandas DataFrame of all four series within your dates. <code>df.Close</code> contains the selected reference rate with missing observations dropped. <code>np</code>, <code>pd</code>, <code>fee_bps</code> and <code>symbol</code> are ready to use. The full snapshot is available as <code>pd.read_csv("h10.csv")</code>. Assign a dated growth series to <code>equity</code> to draw a chart.</p></>}
  <p>Backtests are illustrative. Signals trade one observation later at a hypothetical reference price. Costs apply on changes in exposure and final liquidation. One basis point is 0.01%. The benchmark is gross spot. There is no financing, interest, spread beyond your chosen cost, or guarantee of a fill. Publication delays can prevent trading at these rates.</p>
- <p>Federal Reserve H.10 sources · {['in','ja','eu','uk'].map((id,i)=><a key={id} href={'https://www.federalreserve.gov/releases/h10/hist/dat00_'+id+'.htm'} target="_blank" rel="noreferrer">{instruments[i]} </a>)} · <a href="/h10.csv" download>CSV</a> · <a href="/science-licenses.txt" target="_blank" rel="noreferrer">Licences</a></p></details>
+ {!c.market&&<p>Federal Reserve H.10 sources · {['in','ja','eu','uk'].map((id,i)=><a key={id} href={'https://www.federalreserve.gov/releases/h10/hist/dat00_'+id+'.htm'} target="_blank" rel="noreferrer">{instruments[i]} </a>)} · <a href="/h10.csv" download>CSV</a> · <a href="/science-licenses.txt" target="_blank" rel="noreferrer">Licences</a></p>}</details>
  <div className="courseLine"><label>Example <select value={template} onChange={e=>{const t=+e.target.value;backup(v);change({...v,template:t,script:programs[t][1]})}}>{programs.map(([s],j)=><option key={s} value={j}>{s}</option>)}</select></label>
  {undo&&<button className="link" onClick={()=>{change(undo);backup(undefined)}}>Restore previous script</button>}</div>
  <textarea aria-label="Research Python" className="editor" rows={16} spellCheck={false} maxLength={6500} value={script} onChange={e=>change({...v,script:e.target.value})}/>
- <Science code={script} config={c} label="Run research"/>
- <small>Save notebook stores this week’s current research script, pair, dates and costs. Copy important results into your notes. Each new example replaces the editor contents.</small>
+ <Science code={script} config={{...c,from:begin,to:end}} historyCsv={c.market&&feed.bars.length?csvFor(feed.bars):undefined} label="Run research"/>
+ <small>Save notebook stores this week’s script, instrument, dates and costs. Copy important results into your notes. Each new example replaces the editor contents.</small>
  </div>
 }

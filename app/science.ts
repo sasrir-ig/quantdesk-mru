@@ -1,4 +1,4 @@
-export type Config={symbol:string,from:string,to:string,fee:number}
+export type Config={market?:boolean,latest?:boolean,symbol:string,from:string,to:string,fee:number}
 export const initialMarket:Config={symbol:'USDINR',from:'2015-01-01',to:'2026-12-24',fee:2}
 export const instruments=['USDINR','USDJPY','EURUSD','GBPUSD']
 export const programs=[
@@ -21,7 +21,7 @@ print("Entries", int((position.diff() > 0).sum()))
 print("Strategy net   {:.2%}".format(equity.iloc[-1]-1))
 print("Spot gross     {:.2%}".format(benchmark.iloc[-1]-1))
 print("Worst drawdown {:.2%}".format(drawdown.min()))
-print("Annualized volatility {:.2%}".format(net.std()*np.sqrt(252)))
+print("Annualized volatility {:.2%}".format(net.std()*np.sqrt(365 if symbol.endswith("-USD") else 252)))
 if len(p)<101: print("Too few observations for the 100-day signal.")`],
  ['Inspect prices',`# df is the chosen series. prices contains all four crosses.
 print(pd.__version__, np.__version__)
@@ -32,7 +32,7 @@ r = df.Close.pct_change(fill_method=None).dropna()
 print("Return percentiles", np.percentile(r, [5,50,95]))
 print("Worst observation", r.idxmin().date(), r.min())`],
  ['Rolling risk',`r = df.Close.pct_change(fill_method=None)
-vol = r.rolling(21).std() * np.sqrt(252)
+vol = r.rolling(21).std() * np.sqrt(365 if symbol.endswith("-USD") else 252)
 print(vol.dropna().describe())
 print("Highest rolling volatility")
 print(vol.nlargest(5))
@@ -40,9 +40,12 @@ print("Monthly changes")
 print(df.Close.resample("ME").last().pct_change().tail(12))`],
  ['Correlations',`# Compare all currencies in units of local currency per USD.
 aligned = prices.dropna().copy()
-for col in ["EURUSD", "GBPUSD"]:
+for col in [k for k in ["EURUSD","GBPUSD"] if k in aligned]:
     aligned[col] = 1 / aligned[col]
-aligned.columns = ["INR","JPY","EUR","GBP"]
+if len(aligned.columns)==4:
+    aligned.columns = ["INR","JPY","EUR","GBP"]
+else:
+    aligned = df[["Open","High","Low","Close"]].dropna()
 r = np.log(aligned).diff().dropna()
 print("Log return correlations")
 print(r.corr().round(3))
@@ -86,7 +89,7 @@ async function prepare(){
 }
 export function scienceAssets(){return assets??=prepare().catch(e=>{assets=undefined;throw e})}
 const worker=String.raw`
-self.onmessage=async ({data:{files,csv,code,config}})=>{
+self.onmessage=async ({data:{files,csv,code,config,historyCsv}})=>{
  let output=''
  const log=s=>{if(output.length<12000)output+=s+'\n'}
  try{
@@ -98,14 +101,20 @@ self.onmessage=async ({data:{files,csv,code,config}})=>{
  const py=await self.loadPyodide({indexURL:'https://local.invalid/',stdout:log,stderr:log})
  await py.loadPackage(['numpy','pandas'],{messageCallback:()=>{},errorCallback:log})
  py.FS.writeFile('h10.csv',csv)
+ if(historyCsv)py.FS.writeFile('market.csv',historyCsv)
  py.globals.set('symbol',config.symbol)
  py.globals.set('start_date',config.from)
  py.globals.set('end_date',config.to)
  py.globals.set('fee_bps',config.fee)
  await py.runPythonAsync([
  'import numpy as np, pandas as pd',
+ ...(historyCsv?[
+ 'df = pd.read_csv("market.csv", index_col="Date", parse_dates=True).loc[start_date:end_date]',
+ 'prices = df[["Close"]].rename(columns={"Close":symbol})'
+ ]:[
  'prices = pd.read_csv("h10.csv", index_col="Date", parse_dates=True).loc[start_date:end_date]',
  'df = prices[[symbol]].dropna().rename(columns={symbol:"Close"}).copy()',
+ ]),
  'if len(df)<2: raise ValueError("Choose a range with at least two observed rates.")'
  ].join('\n'))
  const result=await py.runPythonAsync(code)
