@@ -1,5 +1,5 @@
 export type Item={id:string,kind:string,title:string,[key:string]:any}
-export type Desk={baseline?:import('./diagnostic-data').Baseline,diagnosticDraft?:import('./diagnostic-data').Draft,adapted?:Record<number,string>,assessments?:import('./scoring').Attempt[],curriculum?:number,rows:Item[],settings:{name:string,university:string,course:string,hours:number,rules:string}}
+export type Desk={monthlies?:(import('./diagnostic-data').Baseline&{round:number,changed:number[]})[],monthDraft?:(import('./diagnostic-data').Draft&{round:number}),monthlyPlan?:boolean,baseline?:import('./diagnostic-data').Baseline,diagnosticDraft?:import('./diagnostic-data').Draft,adapted?:Record<number,string>,assessments?:import('./scoring').Attempt[],curriculum?:number,rows:Item[],settings:{name:string,university:string,course:string,hours:number,rules:string}}
 export const areas=['Mathematics','Probability','Statistics','Programming','DSA','Finance','Derivatives','Market microstructure','Trading practice']
 export const phases=[
  ['Quant Foundations','Build fluency in maths, probability and code.','Weeks 1–8'],

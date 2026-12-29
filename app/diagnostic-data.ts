@@ -1,3 +1,4 @@
+import {paper,dueDates,cycle} from './monthly'
 import {areas,seed,add,type Desk,type Item} from './model'
 import {match} from './scoring'
 import {books,installPlan,weekNumber} from './plan'
@@ -57,8 +58,8 @@ export function valid(q:Question,value:string){
  return Number.isFinite(Number(a)/(b?Number(b):1))
 }
 export const correct=(q:Question,v:string)=>v!==unknown&&(q.options?v===String(q.key):match(v,q.key))
-export const complete=(a:string[],i:number)=>questions[i].every((x,j)=>valid(x,a[i*3+j]||''))
-export const points=(a:string[])=>questions.map((set,i)=>set.filter((x,j)=>correct(x,a[i*3+j])).length)
+export const complete=(a:string[],i:number,set=questions)=>set[i].every((x,j)=>valid(x,a[i*3+j]||''))
+export const points=(a:string[],set=questions)=>set.map((set,i)=>set.filter((x,j)=>correct(x,a[i*3+j])).length)
 export const band=(n:number)=>n===3?'Stretch':n===2?'Build':'Priority'
 export const percentOf=(n:number)=>Math.round(100*n/3)
 export const diagnosticMinutes=45
@@ -120,26 +121,54 @@ function lend(t:Item,m:number,forTitle:string){
 }
 // Account for the sitting once, in the actual completion week. Never borrow
 // from a finished task, an assessment, an edited session or an earlier day.
-export function reserve(d:Desk,today:string){
+export function reserve(d:Desk,today:string,round=0){
  const week=weekNumber(today),current=weekRows(d.rows,week)
- const need=Math.max(0,total(current)+diagnosticMinutes-hardLimit)
+ const need=Math.max(0,total(current)+(current.some(t=>t.monthly===round&&!t.done)?0:diagnosticMinutes)-hardLimit)
  const candidates=current.filter(x=>available(x,today)>0).sort((a,b)=>available(b,today)-available(a,today))
  return {need,candidates,short:Math.max(0,need-candidates.reduce((n,t)=>n+available(t,today),0))}
 }
-export function personalise(d:Desk,answers:string[],today:string):Desk{
- if(d.baseline)return d
- if(!areas.every((_,i)=>complete(answers,i)))throw Error('Finish all nine subjects before submitting.')
- const rows=d.rows.map(t=>({...t})),scores=points(answers)
- const budget=reserve({...d,rows},today)
+export function bookMonths(d:Desk,today:string):Desk{
+ if(!d.baseline||d.monthlyPlan)return d
+ const rows=d.rows.map(t=>({...t}))
+ dueDates(d.baseline.date).forEach((date,i)=>{
+ if(date<today&&weekNumber(date)!==weekNumber(today))return
+ const budget=reserve({...d,rows},date<today?today:date, i+1)
+ // A future booking may borrow from earlier in its own week.
+ const donors=weekRows(rows,weekNumber(date)).filter(t=>available(t,today)>0).sort((a,b)=>available(b,today)-available(a,today))
+ if(donors.reduce((n,t)=>n+available(t,today),0)<budget.need)return
+ let left=budget.need
+ const title='Monthly diagnostic · '+(i+1)
+ for(const t of donors){
+ if(!left)break
+ const m=Math.min(left,available(t,today))
+ lend(t,m,title)
+ left-=m
+ }
+ rows.push({kind:'Task',id:'monthly-'+(i+1),monthly:i+1,title,diagnostic:true,activity:'Diagnostic',area:'All subjects',date,minutes:45,done:false})
+ })
+ return {...d,rows,monthlyPlan:true}
+}
+export function personalise(d:Desk,answers:string[],today:string,round=0):Desk{
+ if(!round&&d.baseline)return d
+ const period=cycle(d,today)
+ if(round&&(!period.active||period.round!==round||period.past.some(x=>x.round===round)))return d
+ const questions=paper(round),changed:number[]=[]
+ if(!areas.every((_,i)=>complete(answers,i,questions)))throw Error('Finish all nine subjects before submitting.')
+ const rows=d.rows.map(t=>({...t})),scores=points(answers,questions)
+ const budget=reserve({...d,rows},today,round)
  if(budget.short)throw Error('Free '+budget.short+' minutes in the current week first.')
  let remaining=budget.need
  for(const t of budget.candidates){
  if(!remaining)break
  const m=Math.min(remaining,available(t,today))
- lend(t,m,'Initial diagnostic')
+ lend(t,m,round?'Monthly diagnostic':'Initial diagnostic')
  remaining-=m
  }
- rows.push({kind:'Task',id:'diagnostic-complete',title:'Initial diagnostic',area:areas[0],date:today,minutes:diagnosticMinutes,activity:'Diagnostic',diagnostic:true,done:true})
+ if(round){
+ const booked=rows.find(t=>t.monthly===round&&weekNumber(t.date)===weekNumber(today))
+ if(booked)Object.assign(booked,{date:today,done:true})
+ else rows.push({kind:'Task',id:'monthly-late-'+round,monthly:round,title:'Monthly diagnostic · '+round,diagnostic:true,area:'All subjects',date:today,minutes:45,done:true})
+ }else rows.push({kind:'Task',id:'diagnostic-complete',title:'Initial diagnostic',area:areas[0],date:today,minutes:diagnosticMinutes,activity:'Diagnostic',diagnostic:true,done:true})
  const start=Math.max(0,weekNumber(today))
  const count=areas.map(()=>0)
  const foundation=[0,1,3,4].sort((a,b)=>scores[a]-scores[b])
@@ -151,29 +180,44 @@ export function personalise(d:Desk,answers:string[],today:string):Desk{
  for(let i=start;i<32;i++){
  const ts=weekRows(rows,i)
  if(total(ts)>hardLimit)continue
+ const pair=ts.filter(t=>t.baselineRole)
+ if(round&&pair.length){
+ if(pair.length!==2||pair.some(t=>t.edited||t.done||t.date<=today||t.week!==i+1))continue
+ }
+ const replace=round&&pair.length===2
  const donors=ts.filter(t=>available(t,today)>0).sort((a,b)=>scores[areas.indexOf(b.area)]-scores[areas.indexOf(a.area)]||a.date.localeCompare(b.date))
- const drill=donors.find(t=>available(t,today)>=30&&donors.some(v=>v.date>=add(t.date,2)))
+ const drill=replace?pair.find(t=>t.baselineRole==='practice'):donors.find(t=>available(t,today)>=30&&donors.some(v=>v.date>=add(t.date,2)))
  if(!drill)continue
- const recall=donors.find(t=>t.date>=add(drill.date,2))
- if(!recall)continue
+ const recall=replace?pair.find(t=>t.baselineRole==='recall'):donors.find(t=>t.date>=add(drill.date,2))
+ if(!recall||round&&drill.date<=today)continue
+ changed.push(i+1)
  const priority=(a:number)=>weight[a]/(1+count[a])*(ts.some(t=>t.area===areas[a])?1.25:1)*(a===previous?0.55:1)
  const order=areas.map((_,j)=>j).sort((a,b)=>priority(b)-priority(a)||a-b)
- const a=anchor.includes(i)?anchor.indexOf(i):order[0]
+ const a=!round&&anchor.includes(i)?anchor.indexOf(i):order[0]
  previous=a
  const missed=questions[a].map((x,j)=>correct(x,answers[3*a+j])?-1:j).filter(j=>j>=0)
  const pool=missed.length?missed:[0,1,2]
  const visit=count[a]++,k=pool[visit%pool.length],item=questions[a][k]
- const [exercise,solution]=drills[a][k](3+visit)
+ const [exercise,solution]=drills[a][k](3+visit+round*2)
  const level=band(scores[a]),[,source,url]=books[item.book]
  const method=scores[a]===3?'Work without hints. Derive a general rule and try to break it with an edge case.':scores[a]===2?'Solve independently. Check a boundary case and explain the mistake in your diagnostic.':'Review the linked concept for 10 minutes. Work the example on paper and explain each step aloud.'
  for(const [t,m] of [[drill,30],[recall,15]] as const){
  const isDrill=m===30
  const title=(isDrill?level:'Recall')+' · '+item.skill
- lend(t,m,title)
- rows.push({id:'baseline-'+i+'-'+m,kind:'Task',title,area:areas[a],date:t.date,week:i+1,minutes:m,done:false,baselineSkill:item.skill,diagnosticArea:a,baselineRole:isDrill?'practice':'recall',activity:isDrill?'Diagnostic practice':'Diagnostic recall',source,url,
- notes:'Starting score · '+areas[a]+' '+scores[a]+'/3. Time from “'+t.title+'”.\n\n'+(isDrill?method:'Close your notes. Redo this from memory, then change one input and check the new result independently.')+'\n\n'+exercise+'\n\nCheck after solving · '+solution})
+ const donor=replace?ts.find(x=>x.donated?.title===t.title&&x.date===t.date):t
+ if(!replace)lend(t,m,title)
+ else if(donor&&!donor.edited&&!donor.done&&donor.date>today){
+ donor.donated={...donor.donated,title}
+ donor.notes=donor.notes.replace(t.title,title)
+ }
+ const updated={id:'baseline-'+i+'-'+m,kind:'Task',title,area:areas[a],date:t.date,week:i+1,minutes:m,done:false,baselineSkill:item.skill,diagnosticArea:a,baselineRole:isDrill?'practice':'recall',activity:isDrill?'Diagnostic practice':'Diagnostic recall',source,url,
+ notes:(round?'Month '+round+' score · ':'Starting score · ')+areas[a]+' '+scores[a]+'/3. Time from “'+(donor?.title||'reserved diagnostic block')+'”.\n\n'+(isDrill?method:'Close your notes. Redo this from memory, then change one input and check the new result independently.')+'\n\n'+exercise+'\n\nCheck after solving · '+solution,round}
+ if(replace)Object.assign(t,updated)
+ else rows.push(updated)
  }
  }
- return {...d,baseline:{version:1,date:today,answers:answers.slice(),scores},diagnosticDraft:undefined,rows}
+ const result:Baseline={version:1,date:today,answers:answers.slice(),scores}
+ if(round)return {...d,monthlies:[...period.past,{...result,round,changed}],monthDraft:undefined,rows}
+ return bookMonths({...d,baseline:result,diagnosticDraft:undefined,rows},today)
 }
 export const sessions=(rows:Item[])=>rows.filter(t=>t.kind==='Task'&&t.baselineRole==='practice').sort((a,b)=>a.date.localeCompare(b.date))

@@ -1,5 +1,6 @@
 'use client'
-import {type Baseline,percentOf,questions,correct} from './diagnostic-data'
+import {paper} from './monthly'
+import {type Baseline,percentOf,correct} from './diagnostic-data'
 import {useState} from 'react'
 import {ChevronDown,ChevronRight,ChevronLeft,ChartNoAxesCombined,ClipboardCheck,Layers,Repeat2,CalendarDays,Calculator,Dices,ChartColumn,Braces,Workflow,Landmark,ChartSpline,BookOpenCheck,ChartCandlestick} from 'lucide-react'
 import {type Item,areas,fmt,dateString} from './model'
@@ -41,24 +42,24 @@ function Benchmark({ready,openExam}:{ready:Ready,openExam:Props['openExam']}){
  <p>Section scores above use your most recent {ready.recent.length||'up to four'} first attempts. Coding and explanation scores come from your self-grading rubric.</p></div>}
  </section>
 }
-function TopicMap({results,openExam,viewHistory,baseline}:{baseline?:Baseline,results:Result[],openExam:Props['openExam'],viewHistory:(id:number)=>void}){
+function TopicMap({results,openExam,viewHistory,baseline}:{baseline?:Baseline&{round?:number},results:Result[],openExam:Props['openExam'],viewHistory:(id:number)=>void}){
  const [expanded,setExpanded]=useState(-1),[filter,setFilter]=useState('all')
  const data=subjects(results).map(s=>({...s,current:s.current??(baseline?percentOf(baseline.scores[s.id]):null)})),graded=data.filter(s=>s.current!==null)
  const visible=data.filter(s=>filter==='all'||(filter==='needs'&&s.current!==null&&s.current<85)||(filter==='untested'&&s.current===null))
  return <section className="card mPanel"><div className="row"><h2>Topic mastery</h2><select className="compact" aria-label="Topic filter" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All subjects</option><option value="needs">Below 85%</option><option value="untested">Untested</option></select></div>
- <p>{graded.length?graded.filter(s=>s.current!>=85).length+' of '+graded.length+' tested subjects at 85% or higher.':'Select a subject to see its assessment topics.'} Each column is a roadmap week.{baseline&&' Starting scores apply until the first mock in each subject.'}</p>
+ <p>{graded.length?graded.filter(s=>s.current!>=85).length+' of '+graded.length+' tested subjects at 85% or higher.':'Select a subject to see its assessment topics.'} Each column is a roadmap week.{baseline&&' The latest diagnostic applies until the first mock in each subject.'}</p>
  <div className="mLegend">{[['none','Planned'],['weak','Below 65%'],['developing','65–84%'],['strong','85%+']].map(([k,s])=><span key={k}><i className={k}/>{s}</span>)}</div>
  <div className="mapHeader"><span>Subject</span><div className="stripLabels">{['1–8','9–16','17–24','25–32'].map(v=><span key={v}>{v}</span>)}</div><span>Recent</span><i/></div>
  {visible.map(s=>{const Icon=icons[s.id],shown=expanded===s.id,opportunities=s.cells.filter(c=>c.planned),score=s.current
  return <div key={s.id} className={'areaLine '+(shown?'unfold':'')}>
  <button className="areaToggle" aria-label={s.name+' · '+(score===null?'Untested':pct(score)+(s.count?' · '+s.count+' mocks':' · Diagnostic'))} aria-expanded={shown} onClick={()=>setExpanded(shown?-1:s.id)}>
- <div className="subj"><i className={'t'+s.id}><Icon size={18}/></i><span>{s.name}<small>{s.count? s.count+' of '+opportunities.length+' mocks':baseline?'Diagnostic · '+baseline.scores[s.id]+'/3':'Starts Week '+opportunities[0]?.week}</small></span></div>
+ <div className="subj"><i className={'t'+s.id}><Icon size={18}/></i><span>{s.name}<small>{s.count? s.count+' of '+opportunities.length+' mocks':baseline?(baseline.round?'Month '+baseline.round:'Diagnostic')+' · '+baseline.scores[s.id]+'/3':'Starts Week '+opportunities[0]?.week}</small></span></div>
  <div className="mStrip">{s.cells.map(c=><i title={'Week '+c.week+' · '+(c.assessed?pct(c.value):c.planned?'Upcoming':'Outside subject')} key={c.week} className={c.planned?level(c.value):'blank'}/>)}</div>
  <div className="mPercent"><strong>{pct(score)}</strong><small className={'mLabel '+level(score)}>{labelFor[level(score)]}</small></div><ChevronDown size={16}/></button>
  {shown&&<div className="mExpand">
  <div className="row"><strong>{!s.count?'Upcoming topics':s.recent.reduce((n,x)=>n+x.got,0)+' of '+s.recent.reduce((n,x)=>n+x.max,0)+' points · '+Math.min(s.count,4)+' recent mocks'}</strong>
  {!!s.count&&<button className="link" onClick={e=>{viewHistory(s.id);e.currentTarget.closest('.mastery')?.querySelector('.mTabs')?.scrollIntoView({block:'start'})}}>View score history</button>}</div>
- {baseline&&<p>Diagnostic · {baseline.scores[s.id]}/3 correct · {questions[s.id].map((q,j)=>(correct(q,baseline.answers[3*s.id+j])?'✓ ':'Review ')+q.skill).join(' · ')}</p>}
+ {baseline&&<p>{baseline.round?'Month '+baseline.round:'Diagnostic'} · {baseline.scores[s.id]}/3 correct · {paper(baseline.round||0)[s.id].map((q,j)=>(correct(q,baseline.answers[3*s.id+j])?'✓ ':'Review ')+q.skill).join(' · ')}</p>}
  {score!==null&&s.prev!==null&&<p>{delta(score-s.prev)} compared with the preceding {Math.min(4,s.count-4)} first attempts in this subject.</p>}
  {s.skills.length>0&&<><p>Latest score by skill, including retakes. Select a row for the scored answers.</p>
  {s.skills.map(k=><button key={k.label+k.lane} className="skillEntry" onClick={()=>openExam(k.week,k.series.at(-1)!.r.a.id)}><span>{k.label}<small>{examName(k.series.at(-1)!.r)} · {k.lane}</small></span>
@@ -119,7 +120,7 @@ function Practice({results,rows,jump,openExam}:{results:Result[]}&Omit<Props,'at
  </article>)}</>}
  </section>
 }
-export default function Mastery({attempts,rows,openExam,jump,baseline}:Props&{baseline?:Baseline}){
+export default function Mastery({attempts,rows,openExam,jump,baseline}:Props&{baseline?:Baseline&{round?:number}}){
  const [tab,setTab]=useState(0),[area,setArea]=useState(-1)
  const results=history(attempts)
  return <div className="mastery"><Benchmark ready={readiness(results)} openExam={openExam}/>
