@@ -294,8 +294,37 @@ export const curriculum: CurriculumModule[] = [
 
 export const modulesIn = (stage: Stage) => curriculum.filter((m) => m.stage === stage);
 
-export const isReady = (m: CurriculumModule, progress: CurriculumProgress) =>
-  m.prerequisites.every((id) => progress[id]?.status === "completed");
+export type Skill = "math" | "coding" | "stats" | "process";
+/** How each module connects to the tracker: skill, subject, and matching classroom weeks (1-based). */
+export const moduleInfo: Record<string, { skill: Skill; area: string; weeks: number[] }> = {
+  "s0-python": { skill: "coding", area: "Programming", weeks: [1] },
+  "s0-probability": { skill: "math", area: "Probability", weeks: [4, 5] },
+  "s0-expectation": { skill: "math", area: "Probability", weeks: [6, 7] },
+  "s1-inference": { skill: "stats", area: "Statistics", weeks: [9, 10, 11] },
+  "s1-linear-algebra": { skill: "math", area: "Mathematics", weeks: [1, 2, 18] },
+  "s1-numpy": { skill: "coding", area: "Programming", weeks: [1, 2] },
+  "s1-pandas": { skill: "coding", area: "Programming", weeks: [9] },
+  "s1-regression": { skill: "stats", area: "Statistics", weeks: [12, 13] },
+  "s2-data-quality": { skill: "process", area: "Statistics", weeks: [9, 17] },
+  "s2-lookahead": { skill: "process", area: "Trading practice", weeks: [15] },
+  "s2-survivorship": { skill: "process", area: "Trading practice", weeks: [28] },
+  "s2-stationarity": { skill: "process", area: "Statistics", weeks: [14] },
+  "s3-backtest": { skill: "process", area: "Trading practice", weeks: [25, 26] },
+  "s3-costs": { skill: "process", area: "Market microstructure", weeks: [22, 23] },
+  "s3-walk-forward": { skill: "process", area: "Trading practice", weeks: [15, 29] },
+  "s3-overfitting": { skill: "process", area: "Trading practice", weeks: [28, 29] },
+  "s4-drawdown": { skill: "process", area: "Trading practice", weeks: [17, 18] },
+  "s4-sizing": { skill: "process", area: "Trading practice", weeks: [27] },
+  "s4-journal": { skill: "process", area: "Trading practice", weeks: [25, 27] },
+  "s4-paper": { skill: "process", area: "Trading practice", weeks: [27, 29] },
+};
+
+/** Identifies one checklist item. Planner tasks store this as `path`. */
+export const refOf = (moduleId: string, itemId: string) => `${moduleId}/${itemId}`;
+
+/** `assumed` holds modules the learner may skip, which also satisfy prerequisites. */
+export const isReady = (m: CurriculumModule, progress: CurriculumProgress, assumed?: Set<string>) =>
+  m.prerequisites.every((id) => progress[id]?.status === "completed" || assumed?.has(id));
 
 /** The first unfinished module whose prerequisites are complete. */
 export const nextModule = (progress: CurriculumProgress) =>

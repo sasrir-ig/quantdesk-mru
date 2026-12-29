@@ -65,5 +65,7 @@ export type QuantDeskState = {
   deskVersion: number;
   /** null until onboarding is complete. */
   profile: UserQuantProfile | null;
+  /** ISO timestamp when onboarding was skipped, so the invitation stays hidden. */
+  intakeSkippedAt: string | null;
   curriculum: CurriculumProgress;
 };

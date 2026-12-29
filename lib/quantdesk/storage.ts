@@ -19,7 +19,7 @@ const isComfort = (v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Numbe
 const now = () => new Date().toISOString();
 
 export function emptyState(): QuantDeskState {
-  return { schemaVersion: 2, updatedAt: now(), desk: null, deskVersion: 0, profile: null, curriculum: {} };
+  return { schemaVersion: 2, updatedAt: now(), desk: null, deskVersion: 0, profile: null, intakeSkippedAt: null, curriculum: {} };
 }
 
 // Validation reports a problem instead of dropping data, so callers can keep the original.
@@ -66,6 +66,7 @@ export function migrate(input: unknown): QuantDeskState {
     desk: input.desk == null ? null : parseDesk(input.desk),
     deskVersion: Number.isInteger(input.deskVersion) ? Number(input.deskVersion) : 0,
     profile: input.profile == null ? null : parseProfile(input.profile),
+    intakeSkippedAt: isText(input.intakeSkippedAt) ? input.intakeSkippedAt : null,
     curriculum: parseProgress(input.curriculum ?? {}),
   };
 }
@@ -143,6 +144,15 @@ export const saveModuleProgress = (id: string, change: Partial<Omit<ModuleProgre
     const before = curriculum[id] ?? { status: "not-started", checked: [], notes: "" };
     return { curriculum: { ...curriculum, [id]: { ...before, ...change, updatedAt: now() } } };
   });
+
+/** Ticks one checklist item and moves the module between not started and in progress. */
+export const setChecklistItem = (moduleId: string, itemId: string, on: boolean) => {
+  const before = loadState().state.curriculum[moduleId];
+  const checked = (before?.checked ?? []).filter((id) => id !== itemId);
+  if (on) checked.push(itemId);
+  const status = on && before?.status === "completed" ? "completed" : checked.length ? "in-progress" : "not-started";
+  return saveModuleProgress(moduleId, { checked, status });
+};
 
 /** Uses the open workspace, so an export works even when browser storage does not. */
 export function exportState(desk: Desk, deskVersion: number): string {

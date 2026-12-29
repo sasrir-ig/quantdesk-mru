@@ -4,8 +4,8 @@ import {Download,Upload} from 'lucide-react'
 import type {Desk} from './model'
 import {exportState,parseImport,updateState,type ImportedState} from '@/lib/quantdesk/storage'
 
-type Props={desk:Desk,version:number,today:string,saving:boolean,warning:string,restore:(d:Desk)=>Promise<boolean|undefined>}
-export function Backup({desk,version,today,saving,warning,restore}:Props){
+type Props={desk:Desk,version:number,today:string,saving:boolean,warning:string,changed:()=>void,restore:(d:Desk)=>Promise<boolean|undefined>}
+export function Backup({desk,version,today,saving,warning,changed,restore}:Props){
  const [file,setFile]=useState<ImportedState&{name:string}>(),[error,setError]=useState(''),[message,setMessage]=useState('')
  const picker=useRef<HTMLInputElement>(null)
  function download(label=''){
@@ -27,8 +27,8 @@ export function Backup({desk,version,today,saving,warning,restore}:Props){
  download('before-import-')
  // Save the workspace first. If the server refuses it, local progress stays as it was.
  if(state.desk&&!await restore(state.desk))return
- const saved=legacy?{ok:true,warning:''}:updateState(()=>({profile:state.profile,curriculum:state.curriculum}))
- setFile(undefined)
+ const saved=legacy?{ok:true,warning:''}:updateState(()=>({profile:state.profile,intakeSkippedAt:state.intakeSkippedAt,curriculum:state.curriculum}))
+ changed();setFile(undefined)
  if(saved.ok)setMessage('Import complete.');else setError((state.desk?'Workspace restored, but profile and curriculum progress were not. ':'')+saved.warning)
  }
  return <div>
