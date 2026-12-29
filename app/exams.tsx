@@ -1,4 +1,5 @@
 'use client'
+import {Python} from './python'
 import {useState,useEffect,useRef} from 'react'
 import {ClipboardCheck,Clock3,Check,ChevronLeft,CalendarDays,Code2,Target,Timer,CheckCircle2} from 'lucide-react'
 import {weeks,weekStart} from './plan'
@@ -34,8 +35,8 @@ function Marking({d,change}:{d:Draft,change?:(x:Partial<Draft>)=>void}){
  {change&&<Breakdown d={d}/>}
  <div className="card answers"><h2>Numerical answers · {time(d.seconds[0])}</h2>
  {quant[d.week-1].map(([q,key,why],i)=><div className="solution" key={q}><strong>{q}</strong><p className={correct[i]?'green':'under'}>{correct[i]?'Correct':'Missed'} · Your answer {d.answers[i]||'—'} · Key {Number(key.toFixed(6))}</p><p>{why}</p></div>)}</div>
- <div className="card answers"><h2>{name} · {time(d.seconds[1])}</h2><p>{spec}</p><pre>{d.code||'No code submitted. Zero coding points.'}</pre>
- <p>{solution}</p>{change&&<p>Run the submitted version locally without changes. Check only the criteria you verified.</p>}
+ <div className="card answers"><h2>{name} · {time(d.seconds[1])}</h2><p>{spec}</p><pre>{d.code||'No code submitted. Zero coding points.'}</pre>{change&&<Python code={d.code}/>} 
+ <p>{solution}</p>{change&&<p>Run the submitted version below without changes. Check only the criteria you verified.</p>}
  {[test,edge,'Met the time and space bounds above.','Passed both checks and an additional test of my own without hints.'].map((v,j)=>tick(j,v,!d.code.trim()))}</div>
  <div className="card answers"><h2>Discussion · {time(d.seconds[2])}</h2><p>{question}</p><pre>{d.reason||'No explanation submitted. Zero discussion points.'}</pre>
  {[idea,check,'Stated an assumption and gave a concrete example.','Explained my conclusion aloud and identified a limitation.'].map((v,j)=>tick(j+4,v,!d.reason.trim()))}</div>
@@ -82,7 +83,7 @@ export default function Exams({initialResult,mastery,initial,rows,attempts,save,
  {warning&&<p className="over">Draft storage unavailable. Keep this page open until you save.</p>}</section>
  {d.stage===0?<section className="card answers"><p>No calculator. Use a number, a fraction or a percentage. Omit thousands separators. Round decimals to at least four places. Give probabilities on a 0–1 scale.</p>
  {quant[w-1].map(([q],i)=><label key={i} className="solution">{i+1}. {q}<input autoComplete="off" aria-label={inputKey+' '+(i+1)} maxLength={42} disabled={!remaining} placeholder="Your answer" value={d.answers[i]} onChange={e=>{const answers=d.answers.slice();answers[i]=e.target.value;change({answers})}}/></label>)}</section>:d.stage===1?<section className="card answers"><h2>{name}</h2><p>{spec}</p><pre>Example · {example}</pre><p>Use any language in your own editor. Save your unassisted solution here before time runs out. Include the runtime and memory costs. You’ll run the checks locally after the discussion.</p>
- <label>Code and complexity<textarea className="codebox" maxLength={7000} spellCheck={false} rows={11} disabled={!remaining} value={d.code} onChange={e=>change({code:e.target.value})}/></label></section>:d.stage===2?<section className="card answers"><h2>{question}</h2><p>Think aloud. State your assumptions, give an example and explain a limitation. Record your argument below.</p><label>Explanation<textarea maxLength={1800} rows={7} disabled={!remaining} value={d.reason} onChange={e=>change({reason:e.target.value})}/></label></section>:<Marking d={d} change={change}/>}
+ <label>Code and complexity<textarea className="codebox" maxLength={7000} spellCheck={false} rows={11} disabled={!remaining} value={d.code} onChange={e=>change({code:e.target.value})}/></label><p>Use # for explanation comments. Include print calls for test cases.</p><Python code={d.code}/></section>:d.stage===2?<section className="card answers"><h2>{question}</h2><p>Think aloud. State your assumptions, give an example and explain a limitation. Record your argument below.</p><label>Explanation<textarea maxLength={1800} rows={7} disabled={!remaining} value={d.reason} onChange={e=>change({reason:e.target.value})}/></label></section>:<Marking d={d} change={change}/>}
  <div className="card controls">{isTest?<><p>{remaining?'Continuing locks this section. Unanswered questions earn zero.':'Continue when ready for the next section.'}</p><button className="primary" onClick={next}>{['Start coding · 30 min','Start discussion · 8 min','Reveal answer key'][d.stage]}</button></>:<><strong>{score(d).total}/100 · Target {target}</strong><button disabled={saving} className="primary" onClick={finish}>{saving?'Saving…':'Save assessment'}</button></>}</div>
  {confirm?<section className="card"><p>Discard this unsaved attempt? Your previous scores will be kept.</p><div className="cluster repeat"><button className="border" onClick={()=>setConfirm(false)}>Keep working</button><button className="danger" onClick={()=>{sync(null);choose(w)}}>Discard draft</button></div></section>:<button className="link" disabled={saving} onClick={()=>setConfirm(true)}>Discard this attempt</button>}</div>
  return <div className="examStack">
