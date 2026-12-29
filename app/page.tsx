@@ -54,6 +54,7 @@ export default function Page(){
  if(new URLSearchParams(location.search).has('tracker'))setPage(13)
  const lessonQuery=new URLSearchParams(location.search).get('learn')
  if(lessonQuery!==null)study(Number.isInteger(+lessonQuery)&&+lessonQuery>=1&&+lessonQuery<=96?+lessonQuery-1:-1)
+ if(new URLSearchParams(location.search).has('research'))study(Number.isInteger(+(lessonQuery||0))&&Number(lessonQuery)>=1&&Number(lessonQuery)<=96?Number(lessonQuery)-1:0,5)
  const requested=Number(new URLSearchParams(location.search).get('assessment'))
  const plannerWeek=Number(new URLSearchParams(location.search).get('planner'))
  if(Number.isInteger(plannerWeek)&&plannerWeek>=1&&plannerWeek<=96){setPage(3);setWeek(plannerWeek-1-weekNumber(dateString()))}
@@ -205,7 +206,7 @@ export default function Page(){
  if(page===8)list.reverse()
  const closed=list.filter(x=>x.status==='Closed')
  return <>
- {page===8&&<Replay log={v=>create("Experiment",v)}/>}{page===8&&<section className="card"><div className="row"><h2>Experiment results</h2><button className="link" onClick={()=>go(9)}>Edit risk rules</button></div><div className="results">{[['Closed',closed.length],['Win rate',closed.length?percent(closed.filter(x=>x.pnl>0).length,closed.length)+'%':'—'],['Net P&L',closed.length?'₹'+sum(closed,'pnl').toLocaleString('en-IN',{maximumFractionDigits:2}):'—'],['Rule breaches',list.filter(x=>x.adherence==='Breach').length]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div><p>{settings.rules}</p></section>}
+ {page===8&&<button className="soft" onClick={()=>study(25,5)}>Backtest historical prices in Python</button>}{page===8&&<Replay log={v=>create("Experiment",v)}/>}{page===8&&<section className="card"><div className="row"><h2>Experiment results</h2><button className="link" onClick={()=>go(9)}>Edit risk rules</button></div><div className="results">{[['Closed',closed.length],['Win rate',closed.length?percent(closed.filter(x=>x.pnl>0).length,closed.length)+'%':'—'],['Net P&L',closed.length?'₹'+sum(closed,'pnl').toLocaleString('en-IN',{maximumFractionDigits:2}):'—'],['Rule breaches',list.filter(x=>x.adherence==='Breach').length]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div><p>{settings.rules}</p></section>}
  <div className="row toolbar"><select aria-label="Filter by subject" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All subjects</option>{areas.map(a=><option key={a}>{a}</option>)}</select><button className="soft" onClick={()=>create(kind)}><Plus/>Add {kind.toLowerCase()}</button></div>
  {page===2?<div className="two">{list.map(x=><section className="card" key={x.id}>{goal(x)}</section>)}</div>:page===4?<> {['Due now','Upcoming'].map((v,i)=>{const group=list.filter(x=>i?x.date>today:x.date<=today);return <section key={v} className="card"><h2>{v} · {group.length}</h2>{group.map(review)}{!group.length&&<p>{i?'No upcoming reviews.':'All caught up.'}</p>}</section>})}</>:<div className="two">{list.map(x=><section className="card record" key={x.id}>
  <button className="described" onClick={()=>show(x)}><div className="row"><Tag area={x.area}/><small>{x.status||'Notes'} <Pencil size={14}/></small></div><h2>{x.title}</h2>
