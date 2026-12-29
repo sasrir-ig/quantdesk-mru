@@ -1,0 +1,103 @@
+.diagnosis{display:grid;gap:var(--gap);container-type:inline-size}
+.diagnosis p,.diagLink p{font-size:.94rem;line-height:1.55}
+.diagnosis h2{letter-spacing:-.035em}
+.diagnosis .card>h2+p,.diagnosis .card>p+p{margin-top:7px}
+.diagLink{display:flex;align-items:center;gap:14px;padding:16px var(--pad);border:1px solid #c1e6d9;background:#f2fcf7;border-radius:13px;color:#164337}
+.diagLink>div{flex:1}
+.diagLink .tile{flex-shrink:0}
+.diagLink p{font-size:.875rem;color:#4f6960;margin-top:3px}
+.diagLink .soft{background:#d7f2e5}
+.diagLink .soft:hover{background:#c5ead9}
+.weekGrid small.dWeek{white-space:normal;display:block;color:var(--dark);font-size:.83rem;font-weight:550;margin-top:6px}
+.dHero{border-radius:17px;isolation:isolate;position:relative;overflow:hidden;background:linear-gradient(120deg,#082f29,#0b4b40 75%,#0a5946);color:white;padding:clamp(22px,4cqw,46px)}
+.dHero:before{content:"";position:absolute;inset:0 0 0 auto;z-index:-1;width:67%;background:url(/terrain.svg) right center/cover no-repeat;mask-image:linear-gradient(100deg,transparent 14%,#000b 75%)}
+.dHero .dTitle{max-width:510px}
+.dHero h2{font-size:clamp(1.55rem,4.1cqw,2.5rem);margin:10px 0 8px;letter-spacing:-.045em}
+.dHero p{max-width:455px;color:#e0f2eb;font-size:1rem}
+.dKicker{font-size:.77rem;letter-spacing:.09em;font-weight:630;text-transform:uppercase;color:var(--green)}
+.dHero .dKicker{color:#9de7cc}
+.dHero .primary{background:#b7f4d7;color:#0b4234;padding:0 19px;height:42px;font-weight:600}
+.dHero .primary:hover{background:#e1fff0}
+.dHero .border{color:white;background:#ffffff09;border-color:#ffffff66}
+.dHero .border:hover{background:#ffffff22}
+.dActions,.dMeta,.dMeta span,.dSubjects div,.dInfo div,.dFooter,.dReview,.dResult summary,.dSlots{display:flex;align-items:center;gap:12px}
+.dMeta{margin:20px 0;gap:22px;font-size:.91rem}
+.dMeta span{gap:7px}
+.dHero .dActions{margin-top:20px}
+.dActions,.dMeta,.dFooter,.dSlots{flex-wrap:wrap}
+.dSubjects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px}
+.dSubjects div{font-size:.95rem;font-weight:500;gap:10px;line-height:1.25}
+.dSubjects span,.dNumber{display:grid;place-items:center;font-size:.86rem;width:30px;height:30px;border-radius:9px;font-weight:600;flex-shrink:0}
+.dInfo div{align-items:flex-start;margin-top:16px}
+.dInfo svg{color:var(--green);margin-top:2px}
+.dInfo strong{color:#203831}
+.dQuiz{max-width:830px;width:100%;justify-self:center}
+.dQuiz>h2{font-size:1.6rem}
+.dTrack{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;margin:12px 0 22px}
+.dTrack span{border-radius:6px;height:6px;background:#e2ece7}
+.dTrack .here{background:#65c5a1}
+.dTrack .finished{background:#008966}
+.dQuestion{border:none;min-width:0;margin:22px 0 0;padding:0 0 18px;border-bottom:1px solid var(--line)}
+.dQuestion legend{width:100%;display:flex;align-items:flex-start;gap:12px;line-height:1.5;font-weight:550;white-space:pre-wrap;padding:0;margin-bottom:14px}
+.dQuestion input[type=text]{max-width:370px}
+.dQuestion label{flex-direction:row;align-items:center;gap:10px;font-size:.94rem;font-weight:430;cursor:pointer}
+.dQuestion label.unsure{display:inline-flex;font-size:.875rem;color:#50605a;padding:10px 0 0;vertical-align:middle}
+.dQuestion input[type=text]+label{margin-left:18px;padding-top:0}
+.dQuestion input[type=radio],.dQuestion input[type=checkbox]{margin:0;width:17px;height:17px;flex-shrink:0;accent-color:var(--green)}
+.dNumber{color:var(--dark);background:var(--pale);height:26px}
+.dOptions{display:grid;gap:7px}
+.dOptions label{border:1px solid var(--line);padding:11px;border-radius:9px}
+.dOptions label:hover{background:#f8faf9}
+.dOptions label.chosen{background:#edf9f3;border-color:#69b398;color:#075b42}
+.dFooter{justify-content:space-between;margin-top:20px}
+.dReview{width:100%;padding:15px 0;justify-content:space-between;border-bottom:1px solid var(--line)}
+.dReview small,.dResult small{display:block;margin-top:4px;line-height:1.4}
+.dReview span+span,.dTime,.dSlots button{color:var(--green);font-size:.9rem;font-weight:550}
+.dNote{margin-top:20px;background:#eff7f4;border-radius:10px;padding:14px}
+.dNote p{color:#34584d}
+.dQuestion p[role=alert],.diagnosis .dWarning,.dAnswer .missed{color:#ad452a;margin-top:8px}
+.dResult,.dAllocation{border-top:1px solid var(--line)}
+.diagnosis p+details{margin-top:16px}
+.dResult summary,.dAllocation summary{padding:16px 0;cursor:pointer;list-style:none}
+.dResult summary::-webkit-details-marker{display:none}
+.dResult summary>span:first-child{flex:1}
+.dResult summary svg{color:var(--muted)}
+.dResult[open] summary svg{transform:rotate(180deg)}
+.dTime{width:110px;text-align:right;color:inherit}
+.dRating{font-size:.84rem;font-weight:550;border-radius:6px;padding:5px 9px}
+.dRating.low{color:#a23925;background:#ffeee9}
+.dRating.mid{color:#815415;background:#fff3da}
+.dRating.high{color:#007053;background:var(--pale)}
+.dAnswer{background:#f6f9f8;border-radius:10px;padding:16px}
+.dAnswer p{white-space:pre-wrap;margin-top:5px}
+.dAnswer div+div{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.dAnswer .right{color:#006f50}
+.dSlots{margin:14px 0 22px}
+.dSlots .link{white-space:normal}
+.dAllocation summary{display:flex;align-items:center;gap:10px;justify-content:space-between;font-weight:540}
+.dAllocation summary small{flex-shrink:0;color:var(--green);font-size:.85rem}
+.dAllocation .link{margin:12px 0 18px}
+@container(max-width:650px){
+.dHero:before{opacity:.44}
+.dQuestion input[type=text]{display:block}
+.dQuestion input[type=text]+label{padding-top:12px;margin-left:0}
+.dSubjects{gap:16px 10px}
+.dSubjects div{font-size:.875rem}
+.dTime{width:64px}
+}
+@container(max-width:525px){
+.dSubjects{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dHero h2{font-size:1.5rem}
+.dMeta{gap:12px}
+.dResult summary{gap:6px;font-size:.93rem}
+.dRating{padding:4px 6px;font-size:.8rem}
+.dTime{width:52px;font-size:.86rem}
+.dQuestion legend{gap:8px}
+.dFooter .dActions{width:100%;justify-content:space-between}
+.dFooter .dActions .primary{padding:0 10px}
+.diagnosis .row{flex-wrap:wrap}
+}
+@media(max-width:580px){
+.diagLink{display:grid;grid-template-columns:auto 1fr;gap:10px}
+.diagLink button{grid-column:2;justify-self:start}
+}

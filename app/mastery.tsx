@@ -1,4 +1,5 @@
 'use client'
+import {type Baseline,percentOf,questions,correct} from './diagnostic-data'
 import {useState} from 'react'
 import {ChevronDown,ChevronRight,ChevronLeft,ChartNoAxesCombined,ClipboardCheck,Layers,Repeat2,CalendarDays,Calculator,Dices,ChartColumn,Braces,Workflow,Landmark,ChartSpline,BookOpenCheck,ChartCandlestick} from 'lucide-react'
 import {type Item,areas,fmt,dateString} from './model'
@@ -22,13 +23,13 @@ function Benchmark({ready,openExam}:{ready:Ready,openExam:Props['openExam']}){
  const next=weeks.findIndex((_,i)=>!first.some(r=>r.a.week===i+1))+1
  const gap=display===null?0:85-display
  const impossible=hits+left<3||required>100
- const headline=!left?passed?'Benchmark met':'Benchmark missed':display===null?'Establish your baseline':gap>0?round(gap)+' points below 85':gap===0?'At the 85-point target':round(-gap)+' points above 85'
+ const headline=!left?passed?'Benchmark met':'Benchmark missed':display===null?'Set your mock baseline':gap>0?round(gap)+' points below 85':gap===0?'At the 85-point target':round(-gap)+' points above 85'
  const [detail,setDetail]=useState(false)
  return <section className="masterHero">
  <div className="mTop"><div className="mSummary">
  <div className="mDial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="51" stroke="#ffffff20"/><circle cx="60" cy="60" r="51" pathLength="100" stroke="#72efbd" strokeDasharray={(display||0)+' 100'} transform="rotate(-90 60 60)"/><path stroke="#ffe5ab" strokeWidth="3" d="M60 1v16" transform="rotate(306 60 60)"/></svg><div><strong>{display===null?'—':round(display)}</strong><span>out of 100</span></div></div>
  <div><b>Tier 1 interview readiness</b><h2>{headline}</h2>
- <p>{display===null?'Your first timed mock sets the starting score.':!left?'First attempts in Weeks 29–32':('Average of your latest '+ready.recent.length+' first attempt'+(ready.recent.length===1?'':'s'))}</p>
+ <p>{display===null?'Your first timed mock sets the readiness score.':!left?'First attempts in Weeks 29–32':('Average of your latest '+ready.recent.length+' first attempt'+(ready.recent.length===1?'':'s'))}</p>
  <div className="mTools">{next!==0&&<button onClick={()=>openExam(next)}><ClipboardCheck size={16}/>Open Week {next}</button>}<button className="criteria" aria-expanded={detail} onClick={()=>setDetail(!detail)}>Criteria <ChevronDown size={15}/></button></div>
  </div></div>
  <div className="mFinal"><div className="row"><strong>Final benchmark</strong><span>{hits} passed · 3 required</span></div>
@@ -40,23 +41,24 @@ function Benchmark({ready,openExam}:{ready:Ready,openExam:Props['openExam']}){
  <p>Section scores above use your most recent {ready.recent.length||'up to four'} first attempts. Coding and explanation scores come from your self-grading rubric.</p></div>}
  </section>
 }
-function TopicMap({results,openExam,viewHistory}:{results:Result[],openExam:Props['openExam'],viewHistory:(id:number)=>void}){
+function TopicMap({results,openExam,viewHistory,baseline}:{baseline?:Baseline,results:Result[],openExam:Props['openExam'],viewHistory:(id:number)=>void}){
  const [expanded,setExpanded]=useState(-1),[filter,setFilter]=useState('all')
- const data=subjects(results),graded=data.filter(s=>s.current!==null)
+ const data=subjects(results).map(s=>({...s,current:s.current??(baseline?percentOf(baseline.scores[s.id]):null)})),graded=data.filter(s=>s.current!==null)
  const visible=data.filter(s=>filter==='all'||(filter==='needs'&&s.current!==null&&s.current<85)||(filter==='untested'&&s.current===null))
  return <section className="card mPanel"><div className="row"><h2>Topic mastery</h2><select className="compact" aria-label="Topic filter" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All subjects</option><option value="needs">Below 85%</option><option value="untested">Untested</option></select></div>
- <p>{graded.length?graded.filter(s=>s.current!>=85).length+' of '+graded.length+' tested subjects at 85% or higher.':'Select a subject to see its assessment topics.'} Each column is a roadmap week.</p>
+ <p>{graded.length?graded.filter(s=>s.current!>=85).length+' of '+graded.length+' tested subjects at 85% or higher.':'Select a subject to see its assessment topics.'} Each column is a roadmap week.{baseline&&' Starting scores apply until the first mock in each subject.'}</p>
  <div className="mLegend">{[['none','Planned'],['weak','Below 65%'],['developing','65–84%'],['strong','85%+']].map(([k,s])=><span key={k}><i className={k}/>{s}</span>)}</div>
  <div className="mapHeader"><span>Subject</span><div className="stripLabels">{['1–8','9–16','17–24','25–32'].map(v=><span key={v}>{v}</span>)}</div><span>Recent</span><i/></div>
  {visible.map(s=>{const Icon=icons[s.id],shown=expanded===s.id,opportunities=s.cells.filter(c=>c.planned),score=s.current
  return <div key={s.id} className={'areaLine '+(shown?'unfold':'')}>
- <button className="areaToggle" aria-label={s.name+' · '+(score===null?'Untested':pct(score)+' · '+s.count+' mocks')} aria-expanded={shown} onClick={()=>setExpanded(shown?-1:s.id)}>
- <div className="subj"><i className={'t'+s.id}><Icon size={18}/></i><span>{s.name}<small>{s.count? s.count+' of '+opportunities.length+' mocks':'Starts Week '+opportunities[0]?.week}</small></span></div>
+ <button className="areaToggle" aria-label={s.name+' · '+(score===null?'Untested':pct(score)+(s.count?' · '+s.count+' mocks':' · Diagnostic'))} aria-expanded={shown} onClick={()=>setExpanded(shown?-1:s.id)}>
+ <div className="subj"><i className={'t'+s.id}><Icon size={18}/></i><span>{s.name}<small>{s.count? s.count+' of '+opportunities.length+' mocks':baseline?'Diagnostic · '+baseline.scores[s.id]+'/3':'Starts Week '+opportunities[0]?.week}</small></span></div>
  <div className="mStrip">{s.cells.map(c=><i title={'Week '+c.week+' · '+(c.assessed?pct(c.value):c.planned?'Upcoming':'Outside subject')} key={c.week} className={c.planned?level(c.value):'blank'}/>)}</div>
  <div className="mPercent"><strong>{pct(score)}</strong><small className={'mLabel '+level(score)}>{labelFor[level(score)]}</small></div><ChevronDown size={16}/></button>
  {shown&&<div className="mExpand">
- <div className="row"><strong>{score===null?'Upcoming topics':s.recent.reduce((n,x)=>n+x.got,0)+' of '+s.recent.reduce((n,x)=>n+x.max,0)+' points · '+Math.min(s.count,4)+' recent mocks'}</strong>
- {score!==null&&<button className="link" onClick={e=>{viewHistory(s.id);e.currentTarget.closest('.mastery')?.querySelector('.mTabs')?.scrollIntoView({block:'start'})}}>View score history</button>}</div>
+ <div className="row"><strong>{!s.count?'Upcoming topics':s.recent.reduce((n,x)=>n+x.got,0)+' of '+s.recent.reduce((n,x)=>n+x.max,0)+' points · '+Math.min(s.count,4)+' recent mocks'}</strong>
+ {!!s.count&&<button className="link" onClick={e=>{viewHistory(s.id);e.currentTarget.closest('.mastery')?.querySelector('.mTabs')?.scrollIntoView({block:'start'})}}>View score history</button>}</div>
+ {baseline&&<p>Diagnostic · {baseline.scores[s.id]}/3 correct · {questions[s.id].map((q,j)=>(correct(q,baseline.answers[3*s.id+j])?'✓ ':'Review ')+q.skill).join(' · ')}</p>}
  {score!==null&&s.prev!==null&&<p>{delta(score-s.prev)} compared with the preceding {Math.min(4,s.count-4)} first attempts in this subject.</p>}
  {s.skills.length>0&&<><p>Latest score by skill, including retakes. Select a row for the scored answers.</p>
  {s.skills.map(k=><button key={k.label+k.lane} className="skillEntry" onClick={()=>openExam(k.week,k.series.at(-1)!.r.a.id)}><span>{k.label}<small>{examName(k.series.at(-1)!.r)} · {k.lane}</small></span>
@@ -117,10 +119,10 @@ function Practice({results,rows,jump,openExam}:{results:Result[]}&Omit<Props,'at
  </article>)}</>}
  </section>
 }
-export default function Mastery({attempts,rows,openExam,jump}:Props){
+export default function Mastery({attempts,rows,openExam,jump,baseline}:Props&{baseline?:Baseline}){
  const [tab,setTab]=useState(0),[area,setArea]=useState(-1)
  const results=history(attempts)
  return <div className="mastery"><Benchmark ready={readiness(results)} openExam={openExam}/>
  <div className="mTabs">{[Layers,ChartNoAxesCombined,Repeat2].map((Icon,i)=><button key={i} aria-pressed={tab===i} onClick={()=>setTab(i)}><Icon size={17}/>{['Topic mastery','Score history','Practice impact'][i]}</button>)}</div>
- {tab===0?<TopicMap results={results} openExam={openExam} viewHistory={id=>{setArea(id);setTab(1)}}/>:tab===1?<History results={results} openExam={openExam} area={area} changeArea={setArea}/>:<Practice results={results} rows={rows} openExam={openExam} jump={jump}/>}</div>
+ {tab===0?<TopicMap baseline={baseline} results={results} openExam={openExam} viewHistory={id=>{setArea(id);setTab(1)}}/>:tab===1?<History results={results} openExam={openExam} area={area} changeArea={setArea}/>:<Practice results={results} rows={rows} openExam={openExam} jump={jump}/>}</div>
 }
