@@ -19,7 +19,7 @@ export function Recovery({desk,jump,today,index,edit,compact=false}:{desk:Desk,j
  return <section className="card recovery">
  <div className="row"><h2><RefreshCw size={18}/>Recovery plan</h2><span className={'tag '+(active?'orange':'mint')}>{active?status:tasks.length?'Retained':'Monitoring'}</span></div>
  {!active&&!tasks.length?<p>Borderline or off-track forecasts automatically schedule daily practice and spaced revision within your 15-hour limit. Completed work and started revision cycles stay in place.</p>:<>
- <p>{active?'Repeated diagnostic gaps take priority, followed by missed mock questions. Once a plan starts, its reassessment sets priorities for the next plan.':'Previously started or edited work is kept.'}</p>
+ <p>{tasks.some(t=>t.target?.intervention)?'Intervention · Rebuild prerequisites with a different free resource, then practise from memory before a fresh check.':active?'Repeated diagnostic gaps take priority, followed by missed mock questions. Once a plan starts, its reassessment sets priorities for the next plan.':'Previously started or edited work is kept.'}</p>
  <div className="rescueTarget"><strong>Next mock · {needed}+/100</strong><span>Math ≥30/40 · Code ≥30/40 · Explanation ≥15/20</span></div>
  {!tasks.length&&<p>No eligible study blocks remain. Keep your existing commitments and use your next review session to redo missed mock questions.</p>}
  {weeks.map(w=>{
@@ -27,6 +27,7 @@ export function Recovery({desk,jump,today,index,edit,compact=false}:{desk:Desk,j
  return <div className="rescueWeek" key={w}><div className="row"><strong>Week {w+1} · {dur(total(list))} recovery</strong><small>{list.filter(t=>t.done).length}/{list.length} done · {dur(total(weekRows(desk.rows,w)))} planned</small></div>
  {list.map(t=><details key={t.id}><summary><span>{fmt(t.date,{weekday:'short',day:'numeric',month:'short'})}</span><strong>{t.done?'✓ ':''}{t.title}</strong><span>{dur(t.minutes)}</span></summary>
  <div className="rescueBody"><small>{t.area} · {t.reason}</small><p>{t.notes.split('\n\nCheck after solving')[0].split('\n\n').slice(1).join('\n\n')||t.notes}</p>
+ {t.target?.intervention&&<p><a href={t.url} target="_blank" rel="noreferrer">{t.source} ↗</a></p>}
  <details><summary>Check solution</summary><p>{t.solution}</p></details>
  <p>Time from {desk.rows.find(v=>v.id===t.donorId)?.title||'a study block'}.</p>
  {edit&&<button className="link" onClick={()=>edit(t)}>Open task</button>}</div></details>)}

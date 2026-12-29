@@ -17,3 +17,4 @@
 .effQuestion input[type=checkbox]{flex-shrink:0}
 .effectiveness .repStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .effectiveness .dActions{margin-top:12px}
+.intervention a,.rescueBody a{color:var(--dark);font-weight:600;text-decoration:underline;text-underline-offset:3px}.intervention small{line-height:1.55}.intervention details[open] summary{margin-bottom:18px}

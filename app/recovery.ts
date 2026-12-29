@@ -1,3 +1,4 @@
+import {persistent,lesson,resource} from './intervention'
 import {pending,scheduleCheck,cancelCheck,targetKey,type Target} from './recheck'
 import {add,areas,type Desk,type Item} from './model'
 import {weekNumber,books} from './plan'
@@ -75,28 +76,32 @@ function restore(rows:Item[],today:string,through=-1){
 }
 export function recover(d:Desk,today:string):Desk{
  const results=history(d.assessments||[])
- if(results.length<4&&!d.recoveryKey)return d
+ const intensive=persistent(d)
+ if(!intensive.length&&results.length<4&&!d.recoveryKey)return d
  const {status,r}=outlook(results)
- const limit=status==='Borderline'?3:status==='Off track'?5:0
+ const limit=intensive.length?Math.min(5,intensive.length*2):status==='Borderline'?3:status==='Off track'?5:0
  if(!limit&&!d.recoveryKey)return d
  const live=pending(d)
  if(live){
  const started=live.taskIds.some(id=>d.rows.some(t=>t.id===id&&(t.done||t.edited||t.date<today)))
- if(started||limit&&weekNumber(today)>=live.start){
+ const upgrade=intensive.length&&!live.targets.some(x=>x.intervention)
+ if(started||!upgrade&&limit&&weekNumber(today)>=live.start){
  const flag=limit?status+'|plan'+live.id:''
  return d.recoveryKey===flag?d:{...d,recoveryKey:flag}
  }
- if(limit&&d.recoveryKey?.split('|')[0]===status&&d.recoveryKey?.split('|')[2]===(d.baseline?.date||'')&&d.recoveryKey?.split('|')[3]===String(d.monthlies?.length??''))return d
+ if(!upgrade&&limit&&d.recoveryKey?.split('|')[0]===status&&d.recoveryKey?.split('|')[2]===(d.baseline?.date||'')&&d.recoveryKey?.split('|')[3]===String(d.monthlies?.length??''))return d
  d=cancelCheck(d,live)
  }
  const prior=d.cycles?.at(-1)
  const current=weekNumber(today)
- const key=limit?[status,current,d.baseline?.date,d.monthlies?.length,...r.first.map(x=>x.a.id)].join('|'):''
+ const capacity=intensive.length?d.rows.filter(t=>available(t,today)>0||t.loan).map(t=>t.id).join(','):''
+ const key=limit?[status,current,d.baseline?.date,d.monthlies?.length,intensive.length,capacity,...r.first.map(x=>x.a.id)].join('|'):''
  if(key===d.recoveryKey&&(!limit||d.cycles?.length||!d.rows.some(x=>x.recovery&&!x.target&&x.kind==='Task'&&!x.done&&!x.edited&&x.date>=today)))return d
  const rows=restore(d.rows.map(t=>({...t})),today,prior?.end)
  const next={...d,rows,recoveryKey:key}
  if(!limit)return next
  const start=Math.max(0,current,(prior?.end??-1)+1,prior?.finished?weekNumber(prior.finished)+1:0)
+ const seen=new Set<string>()
  let weeks=0
  for(let i=start;i<32&&weeks<2;i++){
  const ts=weekRows(rows,i)
@@ -107,7 +112,8 @@ export function recover(d:Desk,today:string):Desk{
  const slots=donors.filter((t,j)=>donors.findIndex(u=>u.date===t.date)===j)
  if(!slots.length)continue
  // Reserve the final slot for recall even if other sessions are close together.
- const focus=priorities(d,i)
+ const focus:Focus[]=intensive.length?intensive.map(t=>lesson(t,seen.has(targetKey(t)))):priorities(d,i)
+ if(intensive.length&&weeks)focus.sort((a,b)=>Number(seen.has(targetKey(a.target)))-Number(seen.has(targetKey(b.target))))
  if(!focus.length)break
  const chosen=slots.length<=limit?slots:[...slots.slice(0,limit-1),slots[slots.length-1]]
  const n=chosen.length
@@ -119,16 +125,19 @@ export function recover(d:Desk,today:string):Desk{
  const recall=paired&&j===n-1||second&&j===n-2
  const k=recall?n-1-j:j
  const f=focus[k%focus.length]
+ const extra=f.target.intervention
+ const applied=extra&&seen.has(targetKey(f.target))&&!recall
+ seen.add(targetKey(f.target))
  const group=groupId(k),id=group+(recall?'-review':'-work')
- const minutes=recall?15:Math.min(available(donor,today),limit===5?30:15)
- const title=(recall?'Recall':j>=focus.length?'Retest':'Recovery')+' · '+f.skill
- const link=f.book?{source:books[f.book][1],url:books[f.book][2]}:{}
+ const minutes=recall?15:Math.min(available(donor,today),extra||limit===5?30:15)
+ const title=(recall?'Recall':extra?applied?'Apply':'Prerequisite':j>=focus.length?'Retest':'Recovery')+' · '+f.skill
+ const link:{url?:string,source?:string}=extra?resource(f.area,f.skill):f.book?{source:books[f.book][1],url:books[f.book][2]}:{}
  const originalNotes=donor.notes
  donor.minutes-=minutes;donor.loan=id
  donor.notes=donor.minutes+' minutes · Focus on the core example and one verification. '+minutes+' minutes reassigned to '+title+'.\n\n'+originalNotes.split('\n\n').slice(1).join('\n\n')
- const instruction=f.target.source.startsWith('Plan')&&!recall?'Reconstruct your failed step. Work one example with notes, then change the input and solve unaided. Record the exact check that failed.':n===1?'Solve from memory. Reserve the last five minutes to close your notes, reconstruct the steps and verify a new example.':recall?'Retrieve the solution from memory. Rate the revision card, then solve a variation.':j>=focus.length?'Change one input. Solve again and explain why the result changes. Compare with the original check.':'Attempt the prompt without hints. Record your steps, then check your result and log the first error.'
+ const instruction=extra&&!recall?(applied?'Recall the prerequisite from memory. Apply the method without notes, then check your work against the linked resource.':'Read one worked example in '+link.source+'. Close the resource, complete the prerequisite below and connect it to '+f.skill+'.'):f.target.source.startsWith('Plan')&&!recall?'Reconstruct your failed step. Work one example with notes, then change the input and solve unaided. Record the exact check that failed.':n===1?'Solve from memory. Reserve the last five minutes to close your notes, reconstruct the steps and verify a new example.':recall?'Retrieve the solution from memory. Rate the revision card, then solve a variation.':j>=focus.length?'Change one input. Solve again and explain why the result changes. Compare with the original check.':'Attempt the prompt without hints. Record your steps, then check your result and log the first error.'
  const shared={group,recovery:true,area:areas[f.area],date:donor.date,week:i+1}
- rows.push({...shared,...link,id,kind:'Task',done:false,minutes,title,target:f.target,reason:f.why,goal:f.goal,prompt:f.question,solution:f.answer,donorId:donor.id,originalNotes,activity:recall?'Recovery revision':'Recovery practice',role:recall?'recall':'recovery',
+ rows.push({...shared,...link,id,kind:'Task',done:false,minutes,title,target:f.target,reason:f.why,goal:f.goal,prompt:f.question,solution:f.answer,donorId:donor.id,originalNotes,activity:recall?'Recovery revision':extra?'Intervention':'Recovery practice',role:recall?'recall':'recovery',
  notes:f.why+'\n\n'+instruction+'\n\n'+f.question+'\n\nTarget · '+f.goal+'\n\nCheck after solving · '+f.answer+'\n\nTime from '+donor.title+'.'})
  if(recall)rows.push({...shared,kind:'Revision',id:group+'-card',title:f.question,notes:f.answer+'\n'+f.goal,step:0})
  }

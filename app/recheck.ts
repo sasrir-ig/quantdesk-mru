@@ -1,3 +1,4 @@
+import {freshPrompt} from './intervention'
 import {type Desk,type Item,add} from './model'
 import {weekNumber,weekStart} from './plan'
 import {weekRows,total,hardLimit} from './adaptive'
@@ -5,7 +6,7 @@ import {available} from './diagnostic-data'
 import {paper} from './monthly'
 import {match} from './scoring'
 import {quant,challenges} from './questions'
-export type Target={area:number,skill:string,source:string,base:number,max:number,diag?:number,week?:number,key?:string}
+export type Target={intervention?:{first:number,max:number,last:number},area:number,skill:string,source:string,base:number,max:number,diag?:number,week?:number,key?:string}
 export type Response={value:string,checks:boolean[]}
 export type Cycle={id:number,start:number,end:number,due:string,status:string,targets:Target[],minutes:number,taskIds:string[],finished?:string,scores?:number[],answers?:Response[],outcome?:string,completed?:number}
 export const pending=(d:Desk)=>d.cycles?.find(x=>!x.finished)
@@ -17,6 +18,7 @@ export function prompt(t:Target,id:number){
  const q=paper(9+id)[t.area][t.diag]
  return {ask:q.ask,key:q.key,why:q.why,checks:[] as string[],minutes:5}
  }
+ if(t.intervention)return freshPrompt(t,id)
  const w=t.week!-1
  if(t.key?.startsWith('q')){
  const [ask,key,why]=quant[w][Number(t.key.slice(1))]
@@ -60,7 +62,7 @@ export function bookCheck(d:Desk,c:Cycle,day:string,today:string):Desk{
  if(!n)return t
  return {...t,minutes:t.minutes-n,checkLoan:c.id,priorNotes:t.notes,priorMinutes:t.minutes,notes:t.recovery?t.notes:(t.minutes-n)+' minutes · Work the main example and verify it. '+n+' minutes moved to recovery reassessment.\n\n'+t.notes.split('\n\n').slice(1).join('\n\n')}
  })
- rows.push({kind:'Task',id:'recheck-'+c.id+'-'+index,title:'Recovery reassessment · Plan '+c.id,activity:'Reassessment',recheck:c.id,date:day,area:'Recovery',minutes:c.minutes,done:false})
+ rows.push({kind:'Task',id:'recheck-'+c.id+'-'+index,title:(c.targets.some(t=>t.intervention)?'Intervention reassessment':'Recovery reassessment')+' · Plan '+c.id,activity:'Reassessment',recheck:c.id,date:day,area:'Recovery',minutes:c.minutes,done:false})
  return {...d,rows}
 }
 export function cancelCheck(d:Desk,c:Cycle){
